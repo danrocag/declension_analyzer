@@ -29,9 +29,9 @@ Spec: [spec.md](../spec.md), sections *Command line and Wikipedia*, *Code layout
 
 ## Acceptance criteria
 
-- [ ] `uv run declension-analyzer sentence "Ich gebe dem kleinen Kind ein rotes Buch."` prints the parse. *dem* and *kleinen* show `nk` with head *Kind*, and *Kind* shows `da` with head *gebe*.
-- [ ] `uv run pytest` passes. It includes a test of `make_doc` (heads, deps, morph, lemma and sentence start readable on the built `Doc`) and one `model` test that loads the model.
-- [ ] `uv run pytest -m "not model"` passes without loading the model.
+- [x] `uv run declension-analyzer sentence "Ich gebe dem kleinen Kind ein rotes Buch."` prints the parse. *dem* and *kleinen* show `nk` with head *Kind*, and *Kind* shows `da` with head *gebe*.
+- [x] `uv run pytest` passes. It includes a test of `make_doc` (heads, deps, morph, lemma and sentence start readable on the built `Doc`) and one `model` test that loads the model.
+- [x] `uv run pytest -m "not model"` passes without loading the model.
 
 ## Notes
 
