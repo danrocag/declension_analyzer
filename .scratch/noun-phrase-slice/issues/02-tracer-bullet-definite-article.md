@@ -40,19 +40,31 @@ This issue builds one thin path through every layer. Later issues widen it.
 
 ## Acceptance criteria
 
-- [ ] Core tests with toy Questions and Rules: remembered answers, children attached once, Undetermined spreading upwards (with its kind), hidden Premises (listed, value `None`), forced answers, cycle error, error on a second Rule for the same Question, error when a Rule returns without deciding.
-- [ ] Rule tests on hand-built `Doc`s, one or more per Subrule:
+- [x] Core tests with toy Questions and Rules: remembered answers, children attached once, Undetermined spreading upwards (with its kind), hidden Premises (listed, value `None`), forced answers, cycle error, error on a second Rule for the same Question, error when a Rule returns without deciding.
+- [x] Rule tests on hand-built `Doc`s, one or more per Subrule:
   - Kasus: `kasus/praeposition` (*mit dem Kind*); `kasus/wechselpraeposition-aus-parse` (*in der Stadt*, `Case=Dat` on *Stadt*); `kasus/funktion` for sb, oa, da, ag; `kasus/aus-parse`; Undetermined (evidence) when every phrase word is hidden.
   - Numerus: read from the noun first; falls back to the next word when the noun is hidden; Undetermined (evidence).
   - Genus: Plural; Lexicon; Undetermined (lexicon).
   - Artikelwortform: the *der* table in all 16 cells, through `forced`.
-- [ ] `declension-analyzer sentence "Ich gebe dem kleinen Kind ein rotes Buch."`:
+- [x] `declension-analyzer sentence "Ich gebe dem kleinen Kind ein rotes Buch."`:
   - *dem* has `forms` = `{"dem": "standard"}` and `regenerated: true`;
   - its Derivation shows `kasus/funktion` (Dativobjekt), `numerus/aus-parse` and `genus/lexikon`;
   - the other words are Undetermined (rule).
-- [ ] `declension-analyzer sentence "Die Katze sieht der Hund."`: *der* has `forms` `{"den": "standard"}` and `regenerated: false`.
-- [ ] A test fails if any module under `rules/` reads `.morph`, `.dep_`, `.lemma_` or `.head` of a token.
+- [x] `declension-analyzer sentence "Die Katze sieht der Hund."`: *der* has `forms` `{"den": "standard"}` and `regenerated: false`.
+- [x] A test fails if any module under `rules/` reads `.morph`, `.dep_`, `.lemma_` or `.head` of a token.
 
 ## Notes
 
 - The prototype on branch `prototype/architecture` contains a starting point for `derivation.py`, `parse.py`, `lexicon.py` and the Kasus/Numerus/Genus/Artikelwortform Rules, for example `git show prototype/architecture:src/declension_analyzer/prototype_architecture/derivation.py`. The spec lists where it differs (*Changes since the prototype*).
+
+## Comments
+
+Implemented. Choices that later issues should know:
+
+- `parse.governing_preposition(noun)` returns a `WordRef` to the preposition, not its lemma, so a Rule can pass the token to `lexicon.preposition_case(prep)` (and later `fixed_phrase_dativ_e(prep, noun)`). The Kasus Rule reads the lemma as a `GIVEN` Premise for its `praeposition` param.
+- The parser's readings are named `morph.Case(…)`, `morph.Number(…)`, `morph.Gender(…)`, as issue 06 expects (`morph.Number(dem)`).
+- `explain.to_json(decision, doc)` takes the doc too: labels and `WordRef`s need its text. It does not render hidden words as `___` yet; reasons built by the Context already do.
+- A cell is `(Kasus, Spalte)`: `zelle(ctx, noun)` returns it, and the Spalte is a Genus or `"Plural"` (`tables.SPALTEN`). Subrule params use `kasus` and `spalte`.
+- Genus in the Plural decides `"kein Genus"` (`genus/kein-genus-im-plural`).
+- `default_lexicon()` lives in `lexicon/__init__.py`.
+- The sentence-start match also covers a word after an opening quote or bracket, a colon, or an opening quotation mark (`„Der Hund …“`).

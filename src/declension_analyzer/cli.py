@@ -1,7 +1,12 @@
+"""Explain the declension of German words and turn them into fill-in exercises."""
 import argparse
+import json
 import sys
 
 import spacy
+
+from declension_analyzer.lexicon import default_lexicon
+from declension_analyzer.pipeline import sentence_json
 
 MODEL = "de_core_news_sm"
 
@@ -19,23 +24,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "sentence":
         doc = spacy.load(MODEL)(args.text)
-        for line in format_parse(doc):
-            print(line)
+        print(json.dumps(sentence_json(doc, default_lexicon()), ensure_ascii=False, indent=2))
         return 0
 
     print("not implemented yet", file=sys.stderr)
     return 1
-
-
-def format_parse(doc):
-    """One line per token, in aligned columns: index, text, lemma, POS, dep, head, morph."""
-    padded = [
-        (str(t.i), t.text, t.lemma_, t.pos_, t.dep_, f"{t.head.text}({t.head.i})")
-        for t in doc
-    ]
-    morphs = [str(t.morph) for t in doc]  # last column, left unpadded
-    widths = [max(map(len, column)) for column in zip(*padded)]
-    return [
-        "  ".join([cell.ljust(width) for cell, width in zip(row, widths)] + [morph]).rstrip()
-        for row, morph in zip(padded, morphs)
-    ]

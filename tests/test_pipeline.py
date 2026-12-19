@@ -1,0 +1,111 @@
+"""Step 1 of the pipeline, the full Derivation of every word with a role, as JSON."""
+from helpers import make_doc
+
+from declension_analyzer.lexicon import default_lexicon
+from declension_analyzer.pipeline import sentence_json
+
+GEBE = make_doc([
+    # word      lemma    pos      dep      head  morph
+    ("Ich",     "ich",   "PRON",  "sb",    1,    "Case=Nom|Number=Sing|Person=1|PronType=Prs"),
+    ("gebe",    "geben", "VERB",  "ROOT",  1,    "Mood=Ind|Number=Sing|Person=1|Tense=Pres|VerbForm=Fin"),
+    ("dem",     "der",   "DET",   "nk",    4,    "Case=Dat|Gender=Neut|Number=Sing"),
+    ("kleinen", "klein", "ADJ",   "nk",    4,    "Case=Dat|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Kind",    "Kind",  "NOUN",  "da",    1,    "Case=Dat|Gender=Neut|Number=Sing"),
+    ("ein",     "ein",   "DET",   "nk",    7,    "Case=Acc|Gender=Neut|Number=Sing"),
+    ("rotes",   "rot",   "ADJ",   "nk",    7,    "Case=Acc|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Buch",    "Buch",  "NOUN",  "oa",    1,    "Case=Acc|Gender=Neut|Number=Sing"),
+    (".",       "--",    "PUNCT", "punct", 1,    ""),
+])
+# The parser's mistake from the spec: it makes Hund the Akkusativobjekt.
+KATZE = make_doc([
+    # word    lemma    pos      dep      head  morph
+    ("Die",   "der",   "DET",   "nk",    1,    "Case=Nom|Gender=Fem|Number=Sing"),
+    ("Katze", "Katze", "NOUN",  "sb",    2,    "Case=Nom|Gender=Fem|Number=Sing"),
+    ("sieht", "sehen", "VERB",  "ROOT",  2,    "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin"),
+    ("der",   "der",   "DET",   "nk",    4,    "Case=Nom|Gender=Masc|Number=Sing"),
+    ("Hund",  "Hund",  "NOUN",  "oa",    2,    "Case=Nom|Gender=Masc|Number=Sing"),
+    (".",     "--",    "PUNCT", "punct", 2,    ""),
+])
+
+
+def words(doc):
+    return {w["observed"]: w for w in sentence_json(doc, default_lexicon())["words"]}
+
+
+def test_every_word_with_a_role_is_analysed():
+    sentence = sentence_json(GEBE, default_lexicon())
+
+    assert sentence["text"] == "Ich gebe dem kleinen Kind ein rotes Buch ."
+    assert [(w["token"], w["observed"], w["role"], w["lemma"]) for w in sentence["words"]] == [
+        (0, "Ich", "Pronomen", "ich"),
+        (2, "dem", "Artikelwort", "der"),
+        (3, "kleinen", "Adjektiv", "klein"),
+        (4, "Kind", "Substantiv", "Kind"),
+        (5, "ein", "Artikelwort", "ein"),
+        (6, "rotes", "Adjektiv", "rot"),
+        (7, "Buch", "Substantiv", "Buch"),
+    ]
+
+
+def test_the_definite_article_is_regenerated():
+    dem = words(GEBE)["dem"]
+
+    assert dem["forms"] == {"dem": "standard"}
+    assert dem["regenerated"] is True
+
+
+def test_the_derivation_as_json():
+    derivation = words(GEBE)["dem"]["derivation"]
+
+    assert {k: v for k, v in derivation.items() if k != "children"} == {
+        "question": "Artikelwortform(dem)",
+        "chosen": {"dem": "standard"},
+        "undetermined": None,
+        "subrule": "artikelwortform/der",
+        "duden": "↑384",
+        "params": {"kasus": "Dativ", "spalte": "Neutrum"},
+        "premises": [
+            {"fact": "artikelwort_type(der) [doc lists, ↑384]", "value": "der", "source": "lexicon", "token": 2},
+            {"fact": "head_noun(dem)", "value": "Kind", "source": "parse-relation", "token": 2},
+        ],
+        "hidden": [],
+    }
+    kasus, numerus, genus = derivation["children"]
+    assert kasus == {
+        "question": "Kasus(Kind)",
+        "chosen": {"Dativ": "standard"},
+        "undetermined": None,
+        "subrule": "kasus/funktion",
+        "duden": "↑199",
+        "params": {"funktion": "Dativobjekt"},
+        "premises": [{"fact": "funktion(Kind)", "value": "Dativobjekt", "source": "parse-relation", "token": 4}],
+        "hidden": [],
+        "children": [],
+    }
+    assert (numerus["subrule"], numerus["params"]) == ("numerus/aus-parse", {"wort": "Kind"})
+    assert genus["subrule"] == "genus/lexikon"
+    # A Decision shared by several Decisions appears in full under each.
+    assert genus["children"] == [numerus]
+
+
+def test_words_whose_question_has_no_rule_yet_are_undetermined():
+    others = {observed: w for observed, w in words(GEBE).items() if observed != "dem"}
+
+    assert {observed: w["forms"] for observed, w in others.items()} == dict.fromkeys(others)
+    assert {w["regenerated"] for w in others.values()} == {False}
+    assert {w["derivation"]["undetermined"]["kind"] for w in others.values()} == {"rule"}
+    assert others["Ich"]["derivation"]["undetermined"]["reason"] == "no Rule for Pronomenform yet"
+
+
+def test_a_form_that_is_not_regenerated():
+    der = words(KATZE)["der"]
+
+    assert der["forms"] == {"den": "standard"}
+    assert der["regenerated"] is False
+
+
+def test_a_capital_at_the_start_of_the_sentence_still_regenerates():
+    die = words(KATZE)["Die"]
+
+    assert die["forms"] == {"die": "standard"}
+    assert die["regenerated"] is True

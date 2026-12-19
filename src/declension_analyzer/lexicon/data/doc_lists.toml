@@ -1,0 +1,51 @@
+# The closed lists of docs/german-declension.md, read by DocListsLexicon.
+# One table per Lexicon method, keyed by lemma. Each entry gives its value and its Duden citation (↑).
+
+# The pattern an Artikelwort inflects by: "der", "dieser" or "ein".
+# unser and euer are left out: their e-elision is out of scope (↑355, ↑369).
+[artikelwort_type]
+der     = { value = "der",    duden = "↑384" }
+dieser  = { value = "dieser", duden = "↑355, ↑379" }
+jener   = { value = "dieser", duden = "↑355, ↑379" }
+jeder   = { value = "dieser", duden = "↑355, ↑422" }
+welcher = { value = "dieser", duden = "↑355, ↑407" }
+mancher = { value = "dieser", duden = "↑355, ↑427" }
+solcher = { value = "dieser", duden = "↑355, ↑432" }
+ein     = { value = "ein",    duden = "↑355, ↑447–448" }
+kein    = { value = "ein",    duden = "↑355, ↑425" }
+mein    = { value = "ein",    duden = "↑355, ↑369" }
+dein    = { value = "ein",    duden = "↑355, ↑369" }
+sein    = { value = "ein",    duden = "↑355, ↑369" }
+ihr     = { value = "ein",    duden = "↑355, ↑369" }
+
+# The Kasus a preposition governs; "wechsel" for a Wechselpräposition (Dativ or Akkusativ).
+[preposition_case]
+mit           = { value = "Dativ",     duden = "↑895ff" }
+aus           = { value = "Dativ",     duden = "↑895ff" }
+bei           = { value = "Dativ",     duden = "↑895ff" }
+nach          = { value = "Dativ",     duden = "↑895ff" }
+seit          = { value = "Dativ",     duden = "↑895ff" }
+von           = { value = "Dativ",     duden = "↑895ff" }
+zu            = { value = "Dativ",     duden = "↑895ff" }
+"gegenüber"   = { value = "Dativ",     duden = "↑895ff" }
+durch         = { value = "Akkusativ", duden = "↑895ff" }
+"für"         = { value = "Akkusativ", duden = "↑895ff" }
+gegen         = { value = "Akkusativ", duden = "↑895ff" }
+ohne          = { value = "Akkusativ", duden = "↑895ff" }
+um            = { value = "Akkusativ", duden = "↑895ff" }
+wegen         = { value = "Genitiv",   duden = "↑895ff" }
+"während"     = { value = "Genitiv",   duden = "↑895ff" }
+trotz         = { value = "Genitiv",   duden = "↑895ff" }
+statt         = { value = "Genitiv",   duden = "↑895ff" }
+anstatt       = { value = "Genitiv",   duden = "↑895ff" }
+innerhalb     = { value = "Genitiv",   duden = "↑895ff" }
+"außerhalb"   = { value = "Genitiv",   duden = "↑895ff" }
+in            = { value = "wechsel",   duden = "↑895ff" }
+an            = { value = "wechsel",   duden = "↑895ff" }
+auf           = { value = "wechsel",   duden = "↑895ff" }
+"über"        = { value = "wechsel",   duden = "↑895ff" }
+unter         = { value = "wechsel",   duden = "↑895ff" }
+vor           = { value = "wechsel",   duden = "↑895ff" }
+hinter        = { value = "wechsel",   duden = "↑895ff" }
+neben         = { value = "wechsel",   duden = "↑895ff" }
+zwischen      = { value = "wechsel",   duden = "↑895ff" }
