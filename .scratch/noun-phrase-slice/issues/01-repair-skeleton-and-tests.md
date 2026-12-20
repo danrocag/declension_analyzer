@@ -1,6 +1,6 @@
 # 01 Repair the skeleton and set up tests
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: —
 
 Spec: [spec.md](../spec.md), sections *Command line and Wikipedia*, *Code layout*, *Testing*.
@@ -36,3 +36,7 @@ Spec: [spec.md](../spec.md), sections *Command line and Wikipedia*, *Code layout
 ## Notes
 
 - The working tree contains an untracked folder `src/declension_analyzer/prototype_architecture/`. It is a throwaway prototype, kept on branch `prototype/architecture`. Do not commit it to main.
+
+## Comments
+
+Resolved in commit 358418b.

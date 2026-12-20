@@ -1,6 +1,6 @@
 # 02 Tracer bullet: the definite article from parse to JSON
 
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 Spec: [spec.md](../spec.md), sections:
@@ -68,3 +68,5 @@ Implemented. Choices that later issues should know:
 - Genus in the Plural decides `"kein Genus"` (`genus/kein-genus-im-plural`).
 - `default_lexicon()` lives in `lexicon/__init__.py`.
 - The sentence-start match also covers a word after an opening quote or bracket, a colon, or an opening quotation mark (`„Der Hund …“`).
+
+Resolved in commit a23c60a.
