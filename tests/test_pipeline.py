@@ -89,7 +89,8 @@ def test_the_derivation_as_json():
 
 
 def test_words_whose_question_has_no_rule_yet_are_undetermined():
-    others = {observed: w for observed, w in words(GEBE).items() if observed not in ("dem", "ein")}
+    others = {observed: w for observed, w in words(GEBE).items() if observed not in ("dem", "kleinen", "ein", "rotes")}
+    assert list(others) == ["Ich", "Kind", "Buch"]
 
     assert {observed: w["forms"] for observed, w in others.items()} == dict.fromkeys(others)
     assert {w["regenerated"] for w in others.values()} == {False}

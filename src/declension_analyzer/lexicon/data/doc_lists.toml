@@ -53,3 +53,38 @@ vor           = { value = "wechsel",   duden = "↑895ff" }
 hinter        = { value = "wechsel",   duden = "↑895ff" }
 neben         = { value = "wechsel",   duden = "↑895ff" }
 zwischen      = { value = "wechsel",   duden = "↑895ff" }
+
+# Closed: the Artikelwörter after which an adjective may be stark or schwach, keyed with the Numerus
+# ("mancher Plural"). In this slice only mancher in the Plural (manche kluge / klugen Leute).
+[schwankung_after]
+"mancher Plural" = { value = true, duden = "↑1526" }
+
+# Closed: the adjectives that never inflect, so their one form is the lemma.
+# ↑466: colour adjectives, many of them from nouns, and other adjectives in a full vowel.
+# ↑467: -er derivatives of place names, the Duden's examples (one token each) and Berliner.
+[invariable_adjective]
+orange                = { value = true, duden = "↑466" }
+lila                  = { value = true, duden = "↑466" }
+rosa                  = { value = true, duden = "↑466" }
+beige                 = { value = true, duden = "↑466" }
+oliv                  = { value = true, duden = "↑466" }
+"türkis"              = { value = true, duden = "↑466" }
+ultramarin            = { value = true, duden = "↑466" }
+magenta               = { value = true, duden = "↑466" }
+ocker                 = { value = true, duden = "↑466" }
+creme                 = { value = true, duden = "↑466" }
+prima                 = { value = true, duden = "↑466" }
+trendy                = { value = true, duden = "↑466" }
+sexy                  = { value = true, duden = "↑466" }
+kieler                = { value = true, duden = "↑467" }
+berliner              = { value = true, duden = "↑467" }
+stuttgarter           = { value = true, duden = "↑467" }
+"dürkheimer"          = { value = true, duden = "↑467" }
+walder                = { value = true, duden = "↑467" }
+castrop-rauxeler      = { value = true, duden = "↑467" }
+annaberg-buchholzer   = { value = true, duden = "↑467" }
+bremer                = { value = true, duden = "↑467" }
+dresdener             = { value = true, duden = "↑467" }
+dresdner              = { value = true, duden = "↑467" }
+"wernigeröder"        = { value = true, duden = "↑467" }
+ebenroder             = { value = true, duden = "↑467" }

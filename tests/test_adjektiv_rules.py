@@ -1,0 +1,430 @@
+"""The Adjektivflexion, Adjektivstamm and Adjektivform Rules, on hand-built parses, and on real parses."""
+import pytest
+from helpers import cells, forced_cell, make_doc
+
+from declension_analyzer.analysis import analyze, check_blanks
+from declension_analyzer.derivation import Context, WordRef
+from declension_analyzer.explain import prose
+from declension_analyzer.lexicon import default_lexicon
+from declension_analyzer.pipeline import load_model
+from declension_analyzer.rules import Adjektivflexion, Adjektivform, Adjektivstamm
+
+LEXICON = default_lexicon()
+
+GEBE = make_doc([
+    # word      lemma    pos      dep      head  morph
+    ("Ich",     "ich",   "PRON",  "sb",    1,    "Case=Nom|Number=Sing|Person=1|PronType=Prs"),
+    ("gebe",    "geben", "VERB",  "ROOT",  1,    "Mood=Ind|Number=Sing|Person=1|Tense=Pres|VerbForm=Fin"),
+    ("dem",     "der",   "DET",   "nk",    4,    "Case=Dat|Gender=Neut|Number=Sing"),
+    ("kleinen", "klein", "ADJ",   "nk",    4,    "Case=Dat|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Kind",    "Kind",  "NOUN",  "da",    1,    "Case=Dat|Gender=Neut|Number=Sing"),
+    ("ein",     "ein",   "DET",   "nk",    7,    "Case=Acc|Gender=Neut|Number=Sing"),
+    ("rotes",   "rot",   "ADJ",   "nk",    7,    "Case=Acc|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Buch",    "Buch",  "NOUN",  "oa",    1,    "Case=Acc|Gender=Neut|Number=Sing"),
+    (".",       "--",    "PUNCT", "punct", 1,    ""),
+])  # fmt: skip
+DEM, KLEINEN, EIN, ROTES = 2, 3, 5, 6
+TRINKT = make_doc([
+    # word      lemma     pos      dep      head  morph
+    ("Er",      "er",     "PRON",  "sb",    1,    "Case=Nom|Gender=Masc|Number=Sing|Person=3|PronType=Prs"),
+    ("trinkt",  "trinken", "VERB", "ROOT",  1,    "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin"),
+    ("kaltes",  "kalt",   "ADJ",   "nk",    3,    "Case=Acc|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Wasser",  "Wasser", "NOUN",  "oa",    1,    "Case=Acc|Gender=Neut|Number=Sing"),
+    (".",       "--",     "PUNCT", "punct", 1,    ""),
+])  # fmt: skip
+KALTES = 2
+WEGEN = make_doc([
+    # word      lemma      pos      dep      head  morph
+    ("Wegen",   "wegen",   "ADP",   "mo",    4,    ""),
+    ("des",     "der",     "DET",   "nk",    3,    "Case=Gen|Gender=Masc|Number=Sing"),
+    ("starken", "stark",   "ADJ",   "nk",    3,    "Case=Gen|Degree=Pos|Gender=Masc|Number=Sing"),
+    ("Windes",  "Wind",    "NOUN",  "nk",    0,    "Case=Gen|Gender=Masc|Number=Sing"),
+    ("blieben", "bleiben", "VERB",  "ROOT",  4,    "Mood=Ind|Number=Plur|Person=3|Tense=Past|VerbForm=Fin"),
+    ("manche",  "mancher", "DET",   "nk",    7,    "Case=Nom|Gender=Neut|Number=Plur"),
+    ("kluge",   "klug",    "ADJ",   "nk",    7,    "Case=Nom|Degree=Pos|Number=Plur"),
+    ("Leute",   "Leute",   "NOUN",  "sb",    4,    "Case=Nom|Number=Plur"),
+    ("zu",      "zu",      "ADP",   "mo",    4,    ""),
+    ("Hause",   "Haus",    "NOUN",  "nk",    8,    "Case=Dat|Gender=Neut|Number=Sing"),
+    (".",       "--",      "PUNCT", "punct", 4,    ""),
+])  # fmt: skip
+MANCHE, KLUGE, LEUTE = 5, 6, 7
+MANCHER_PFAD = make_doc([
+    # word        lemma      pos      dep      head  morph
+    ("mancher",   "mancher", "DET",   "nk",    2,    "Case=Nom|Gender=Masc|Number=Sing"),
+    ("heimliche", "heimlich", "ADJ",  "nk",    2,    "Case=Nom|Degree=Pos|Gender=Masc|Number=Sing"),
+    ("Pfad",      "Pfad",    "NOUN",  "sb",    3,    "Case=Nom|Gender=Masc|Number=Sing"),
+    ("endet",     "enden",   "VERB",  "ROOT",  3,    "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin"),
+])  # fmt: skip
+
+
+# The strong declension, from docs/german-declension.md (↑489).
+STARK = """
+            Maskulinum  Femininum  Neutrum  Plural
+Nominativ   kalter      kalte      kaltes   kalte
+Akkusativ   kalten      kalte      kaltes   kalte
+Dativ       kaltem      kalter     kaltem   kalten
+Genitiv     kalten      kalter     kalten   kalter
+"""
+# The weak declension (↑490).
+SCHWACH = """
+            Maskulinum  Femininum  Neutrum  Plural
+Nominativ   kalte       kalte      kalte    kalten
+Akkusativ   kalten      kalte      kalte    kalten
+Dativ       kalten      kalten     kalten   kalten
+Genitiv     kalten      kalten     kalten   kalten
+"""
+# After kein: strong in the three Cells where kein has no ending, weak everywhere else (↑491, ↑1521).
+NACH_KEIN = """
+            Maskulinum  Femininum  Neutrum  Plural
+Nominativ   kalter      kalte      kaltes   kalten
+Akkusativ   kalten      kalte      kaltes   kalten
+Dativ       kalten      kalten     kalten   kalten
+Genitiv     kalten      kalten     kalten   kalten
+"""
+
+
+def mit(art, adj="kalten", lemma="kalt", noun="Wasser"):
+    """mit + an Artikelwort (or none) + an adjective + a noun. Tests force the Cell, so the morph is a placeholder."""
+    rows = [("mit", "mit", "ADP", "ROOT", 0, "")]
+    if art:
+        rows.append((art, art, "DET", "nk", 3, "Case=Dat|Gender=Neut|Number=Sing"))
+    rows += [
+        (adj, lemma, "ADJ", "nk", len(rows) + 1, "Case=Dat|Degree=Pos|Gender=Neut|Number=Sing"),
+        (noun, noun, "NOUN", "nk", 0, "Case=Dat|Gender=Neut|Number=Sing"),
+    ]
+    return make_doc(rows)
+
+
+def subjekt(art, adj, noun, morph, degree="Pos"):
+    """art + adj + noun as the Subjekt of a verb. Each word is (text, lemma); morph is the phrase's."""
+    return make_doc([
+        # word    lemma   pos     dep     head  morph
+        (*art,    "DET",  "nk",   2,      morph),
+        (*adj,    "ADJ",  "nk",   2,      f"{morph}|Degree={degree}" if degree else morph),
+        (*noun,   "NOUN", "sb",   3,      morph),
+        ("steht", "stehen", "VERB", "ROOT", 3, "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin"),
+    ])  # fmt: skip
+
+
+ADJ = 1  # the adjective of subjekt
+SG_MASK, SG_FEM, SG_NEUTR = (f"Case=Nom|Gender={g}|Number=Sing" for g in ("Masc", "Fem", "Neut"))
+HOHE = subjekt(("Das", "der"), ("hohe", "hoch"), ("Haus", "Haus"), SG_NEUTR)
+DUNKLER = subjekt(("Ein", "ein"), ("dunkler", "dunkel"), ("Wald", "Wald"), SG_MASK)
+TEURES = subjekt(("Ein", "ein"), ("teures", "teuer"), ("Kleid", "Kleid"), SG_NEUTR)
+MUEDEN = subjekt(("Die", "der"), ("müden", "müde"), ("Kinder", "Kind"), "Case=Nom|Gender=Neut|Number=Plur")
+LILA = subjekt(("Ein", "ein"), ("lila", "lila"), ("Kleid", "Kleid"), SG_NEUTR)
+KIELER = subjekt(("Die", "der"), ("Kieler", "Kieler"), ("Innenstadt", "Innenstadt"), SG_FEM)
+
+
+def derive(doc, q, **kwargs):
+    return Context(doc, LEXICON, **kwargs).derive(q)
+
+
+# --- Adjektivflexion ---------------------------------------------------------------------------
+
+
+# ↑1518
+def test_adjektivflexion_artikelwort_mit_endung():
+    d = derive(GEBE, Adjektivflexion(KLEINEN))
+
+    assert d.chosen == {"schwach": "standard"}
+    assert d.subrule.id == "adjektivflexion/artikelwort-mit-endung"
+    assert d.params == {"art": WordRef(DEM)}
+
+
+# ↑1521
+def test_adjektivflexion_artikelwort_ohne_endung():
+    d = derive(GEBE, Adjektivflexion(ROTES))
+
+    assert d.chosen == {"stark": "standard"}
+    assert d.subrule.id == "adjektivflexion/artikelwort-ohne-endung"
+    assert d.params == {"art": WordRef(EIN)}
+
+
+# ↑1518
+def test_adjektivflexion_ohne_artikelwort():
+    d = derive(TRINKT, Adjektivflexion(KALTES))
+
+    assert d.chosen == {"stark": "standard"}
+    assert d.subrule.id == "adjektivflexion/ohne-artikelwort"
+    assert d.params == {}
+
+
+# ↑1526
+def test_adjektivflexion_schwankung():
+    d = derive(WEGEN, Adjektivflexion(KLUGE))
+
+    assert d.chosen == {"stark": "standard", "schwach": "standard"}
+    assert d.subrule.id == "adjektivflexion/schwankung"
+    assert d.params == {"art": WordRef(MANCHE), "numerus": "Plural"}
+    assert "schwankung_after(mancher Plural) [doc lists, ↑1526]" in [p.name for p in d.premises]
+
+
+def test_after_mancher_in_the_singular_the_adjective_is_only_schwach():
+    # ↑1526: manche, Singular: weak (mancher heimliche Pfad).
+    d = derive(MANCHER_PFAD, Adjektivflexion(1))
+
+    assert d.chosen == {"schwach": "standard"}
+    assert "schwankung_after(mancher Singular) [not in the doc lists, ↑1526]" in [p.name for p in d.premises]
+
+
+# --- Adjektivstamm -----------------------------------------------------------------------------
+
+
+# ↑493
+def test_adjektivstamm_unveraendert():
+    d = derive(GEBE, Adjektivstamm(KLEINEN))
+
+    assert d.chosen == {"klein": "standard"}
+    assert d.subrule.id == "adjektivstamm/unveraendert"
+    assert d.params == {"lemma": "klein"}
+
+
+def test_a_comparative_is_undetermined():
+    # Komparativ and Superlativ are out of scope: the degree is given, and only the Positiv has a Subrule.
+    doc = subjekt(("Den", "der"), ("größeren", "groß"), ("Hund", "Hund"), "Case=Acc|Gender=Masc|Number=Sing",
+                  degree="Cmp")  # fmt: skip
+
+    stamm, form = derive(doc, Adjektivstamm(ADJ)), derive(doc, Adjektivform(ADJ))
+
+    assert stamm.chosen is None
+    assert (stamm.undetermined.kind, stamm.undetermined.reason) == ("rule", "no Subrule for the Komparativ yet")
+    assert "degree(größeren)" in [p.name for p in stamm.premises]
+    assert form.chosen is None
+    assert form.undetermined.kind == "rule"
+
+
+def test_an_adjective_without_a_degree_is_undetermined():
+    doc = subjekt(("Der", "der"), ("kleine", "klein"), ("Hund", "Hund"), SG_MASK, degree=None)
+
+    d = derive(doc, Adjektivstamm(ADJ))
+
+    assert (d.undetermined.kind, d.undetermined.reason) == ("evidence", "the parser gives klein no degree")
+
+
+# ↑495
+def test_adjektivstamm_hoch():
+    d = derive(HOHE, Adjektivstamm(ADJ))
+
+    assert d.chosen == {"hoh": "standard"}
+    assert d.subrule.id == "adjektivstamm/hoch"
+    assert d.params == {"lemma": "hoch"}
+    assert derive(HOHE, Adjektivform(ADJ)).chosen == {"hohe": "standard"}
+
+
+# ↑494
+def test_adjektivstamm_el_tilgung():
+    d = derive(DUNKLER, Adjektivstamm(ADJ))
+
+    assert d.chosen == {"dunkl": "standard"}
+    assert d.subrule.id == "adjektivstamm/el-tilgung"
+    assert d.params == {"lemma": "dunkel"}
+    assert derive(DUNKLER, Adjektivform(ADJ)).chosen == {"dunkler": "standard"}
+
+
+def test_a_vowel_before_el_is_not_the_unstressed_el():
+    doc = subjekt(("Der", "der"), ("scheele", "scheel"), ("Blick", "Blick"), SG_MASK)
+
+    assert derive(doc, Adjektivform(ADJ)).chosen == {"scheele": "standard"}
+
+
+# ↑494
+def test_adjektivstamm_er_nach_diphthong():
+    d = derive(TEURES, Adjektivstamm(ADJ))
+
+    assert list(d.chosen.items()) == [("teur", "standard"), ("teuer", "standard")]  # the shortened stem first
+    assert d.subrule.id == "adjektivstamm/er-nach-diphthong"
+    assert d.params == {"lemma": "teuer"}
+    assert list(derive(TEURES, Adjektivform(ADJ)).chosen.items()) == [("teures", "standard"), ("teueres", "standard")]
+
+
+# ↑487
+def test_adjektivstamm_stamm_e():
+    d = derive(MUEDEN, Adjektivstamm(ADJ))
+
+    assert d.chosen == {"müd": "standard"}
+    assert d.subrule.id == "adjektivstamm/stamm-e"
+    assert d.params == {"lemma": "müde"}
+    assert derive(MUEDEN, Adjektivform(ADJ)).chosen == {"müden": "standard"}
+
+
+@pytest.mark.parametrize("adj, lemma", [("neue", "neu"), ("blaue", "blau"), ("freie", "frei")])
+def test_a_stem_ending_in_a_diphthong_without_er_is_unchanged(adj, lemma):
+    doc = subjekt(("Das", "der"), (adj, lemma), ("Haus", "Haus"), SG_NEUTR)
+
+    assert derive(doc, Adjektivform(ADJ)).chosen == {adj: "standard"}
+
+
+# --- Adjektivform ------------------------------------------------------------------------------
+
+
+# ↑489, ↑490
+def test_adjektivform_endung():
+    d = derive(GEBE, Adjektivform(KLEINEN))
+
+    assert d.chosen == {"kleinen": "standard"}
+    assert d.subrule.id == "adjektivform/endung"
+    assert d.params == {"stamm": "klein", "endung": "schwach -en", "kasus": "Dativ", "spalte": "Neutrum"}
+
+
+def test_the_form_after_ein_without_an_ending_is_strong():
+    d = derive(GEBE, Adjektivform(ROTES))
+
+    assert d.chosen == {"rotes": "standard"}
+    assert d.params == {"stamm": "rot", "endung": "stark -es", "kasus": "Akkusativ", "spalte": "Neutrum"}
+
+
+# ↑1526
+def test_under_a_schwankung_both_forms_are_standard():
+    d = derive(WEGEN, Adjektivform(KLUGE))
+
+    assert list(d.chosen.items()) == [("kluge", "standard"), ("klugen", "standard")]
+    assert d.params == {"stamm": "klug", "endung": "stark -e / schwach -en", "kasus": "Nominativ", "spalte": "Plural"}
+
+
+def test_a_schwankung_in_a_cell_where_stark_and_schwach_agree_gives_one_form():
+    # ↑1526: the rank table leaves out the Dativ Plural, where both endings are -en.
+    forced = forced_cell(LEUTE, "Dativ", "Plural")
+
+    d = derive(WEGEN, Adjektivform(KLUGE), hidden=frozenset({KLUGE}), forced=forced)
+
+    assert d.chosen == {"klugen": "standard"}
+
+
+# ↑489, ↑490
+@pytest.mark.parametrize("flexion, kasus, spalte, form", [
+    *[("stark", *cell) for cell in cells(STARK)],
+    *[("schwach", *cell) for cell in cells(SCHWACH)],
+])  # fmt: skip
+def test_adjektivform_endung_in_every_cell(flexion, kasus, spalte, form):
+    doc, adj, noun = mit(None), 1, 2
+    forced = forced_cell(noun, kasus, spalte) | {Adjektivflexion(adj): flexion}
+
+    d = derive(doc, Adjektivform(adj), hidden=frozenset({adj}), forced=forced)
+
+    assert d.chosen == {form: "standard"}
+    assert d.params == {"stamm": "kalt", "endung": f"{flexion} -{form[4:]}", "kasus": kasus, "spalte": spalte}
+
+
+# ↑491, ↑1521
+@pytest.mark.parametrize("kasus, spalte, form", list(cells(NACH_KEIN)))
+def test_after_kein_the_adjective_is_strong_only_where_kein_has_no_ending(kasus, spalte, form):
+    doc, adj, noun = mit("kein"), 2, 3
+
+    d = derive(doc, Adjektivform(adj), hidden=frozenset({adj}), forced=forced_cell(noun, kasus, spalte))
+
+    assert d.chosen == {form: "standard"}
+
+
+# ↑466–467
+@pytest.mark.parametrize("doc, form, duden", [
+    (LILA, "lila", "↑466"),  # a colour adjective
+    (KIELER, "Kieler", "↑467"),  # a place-name derivative keeps its capital
+])  # fmt: skip
+def test_adjektivform_unveraenderlich(doc, form, duden):
+    d = derive(doc, Adjektivform(ADJ))
+
+    assert d.chosen == {form: "standard"}
+    assert d.subrule.id == "adjektivform/unveraenderlich"
+    assert d.params == {"lemma": form}
+    assert f"invariable_adjective({form}) [doc lists, {duden}]" in [p.name for p in d.premises]
+    assert d.children == []  # its Cell plays no part
+
+
+# --- Explanations ------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("doc, q, line", [
+    (GEBE, Adjektivform(KLEINEN), "kleinen = klein + schwach -en for the Dativ Neutrum"),
+    (WEGEN, Adjektivform(KLUGE), "kluge / klugen = klug + stark -e / schwach -en for the Nominativ Plural"),
+    (LILA, Adjektivform(ADJ), "lila = lila, which never inflects"),
+    (GEBE, Adjektivflexion(KLEINEN), "schwach: dem before it already carries the ending (Hauptmerkmalträger)"),
+    (GEBE, Adjektivflexion(ROTES),
+     "stark: ein before it has no ending, so the adjective carries it (Hauptmerkmalträger)"),
+    (TRINKT, Adjektivflexion(KALTES),
+     "stark: no Artikelwort precedes it, so it carries the ending (Hauptmerkmalträger)"),
+    (WEGEN, Adjektivflexion(KLUGE), "stark / schwach: after manche in the Plural, both are standard"),
+    (HOHE, Adjektivstamm(ADJ), "hoh: hoch becomes hoh- before an ending"),
+    (DUNKLER, Adjektivstamm(ADJ), "dunkl: dunkel drops the e of -el before an ending"),
+    (TEURES, Adjektivstamm(ADJ), "teur / teuer: after a diphthong, teuer may drop the e of -er before an ending"),
+    (MUEDEN, Adjektivstamm(ADJ), "müd: the final e of müde merges with the ending"),
+])  # fmt: skip
+def test_the_explanation_of_each_subrule(doc, q, line):
+    assert prose(derive(doc, q), doc)[0] == line
+
+
+def test_an_unchanged_stem_is_left_out_of_the_prose():
+    assert prose(derive(GEBE, Adjektivstamm(KLEINEN)), GEBE) == []
+
+
+def test_the_explanation_names_the_sources_of_the_cell_and_of_stark_or_schwach():
+    assert prose(derive(GEBE, Adjektivform(KLEINEN)), GEBE) == [
+        "kleinen = klein + schwach -en for the Dativ Neutrum",
+        "Dativ: the phrase is the Dativobjekt",
+        "Singular: the parser's reading of Kind",
+        "Neutrum: the Genus of Kind",
+        "schwach: dem before it already carries the ending (Hauptmerkmalträger)",
+        "yes: der always has an ending",
+    ]
+
+
+# --- Real parses -------------------------------------------------------------------------------
+
+GEBE_SATZ = "Ich gebe dem kleinen Kind ein rotes Buch."
+WOHNT_SATZ = "Er wohnt mit dem Bruder meines alten Freundes in der Stadt."
+WEGEN_SATZ = "Wegen des starken Windes blieben manche kluge Leute zu Hause."
+
+
+def analysed(sentence):
+    return {w.token.i: w for w in analyze(load_model()(sentence), LEXICON)}
+
+
+@pytest.mark.model
+@pytest.mark.parametrize("sentence, i, forms, flexion", [
+    (GEBE_SATZ, 3, {"kleinen": "standard"}, "adjektivflexion/artikelwort-mit-endung"),
+    (GEBE_SATZ, 6, {"rotes": "standard"}, "adjektivflexion/artikelwort-ohne-endung"),
+    (WOHNT_SATZ, 6, {"alten": "standard"}, "adjektivflexion/artikelwort-mit-endung"),
+    (WEGEN_SATZ, 2, {"starken": "standard"}, "adjektivflexion/artikelwort-mit-endung"),
+    (WEGEN_SATZ, 6, {"kluge": "standard", "klugen": "standard"}, "adjektivflexion/schwankung"),
+])  # fmt: skip
+def test_the_adjective_is_regenerated_and_can_be_a_blank_in_a_real_parse(sentence, i, forms, flexion):
+    word = analysed(sentence)[i]
+
+    assert word.regenerated
+    assert word.derivation.chosen == forms
+    assert flexion in [d.subrule.id for d in word.derivation.walk() if d.subrule]
+    assert word.blank.suitable, word.blank.reasons
+    assert word.blank.correct == forms
+
+
+@pytest.mark.model
+def test_the_candidate_forms_of_kleinen():
+    blank = analysed(GEBE_SATZ)[3].blank
+
+    assert blank.candidates == ["kleiner", "kleine", "kleines", "kleinen", "kleinem"]
+    assert blank.distractors == ["kleiner", "kleine", "kleines", "kleinem"]
+    assert blank.cells_without_form == []
+
+
+@pytest.mark.model
+def test_dem_and_kleinen_as_the_blanks_of_one_exercise():
+    # The Numerus comes from Kind, the Kasus from the Dativobjekt.
+    dem, kleinen = check_blanks(load_model()(GEBE_SATZ), [2, 3], LEXICON)
+
+    assert (dem.blank.suitable, kleinen.blank.suitable) == (True, True)
+    explanation = kleinen.blank.to_json()["explanation"]
+    assert explanation[:2] == [
+        "___ = klein + schwach -en for the Dativ Neutrum",
+        "Dativ: the phrase is the Dativobjekt",
+    ]
+    assert "schwach: ___ before it already carries the ending (Hauptmerkmalträger)" in explanation
+
+
+@pytest.mark.model
+def test_with_kind_hidden_too_nothing_shows_the_numerus():
+    words = check_blanks(load_model()(GEBE_SATZ), [2, 3, 4], LEXICON)
+
+    assert [w.blank.suitable for w in words] == [False, False, False]
+    for word in words[:2]:
+        assert word.blank.reasons == [
+            "cannot be derived as a Blank: Numerus(___): nothing visible in the phrase shows the Numerus"
+        ]

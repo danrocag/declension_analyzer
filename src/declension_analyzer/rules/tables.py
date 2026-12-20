@@ -55,3 +55,26 @@ EIN_ENDUNGEN = _table({
     "Dativ":     "em    er    em    en",
     "Genitiv":   "es    er    es    er",
 })  # fmt: skip
+
+#: The strong adjective endings (↑489): the dieser endings, but -en in the Genitiv Singular
+#: Maskulinum and Neutrum (↑356).
+STARKE_ENDUNGEN = _table({
+    #             Mask  Fem   Neutr Plural
+    "Nominativ": "er    e     es    e",
+    "Akkusativ": "en    e     es    e",
+    "Dativ":     "em    er    em    en",
+    "Genitiv":   "en    er    en    er",
+})  # fmt: skip
+
+#: The weak adjective endings (↑490): -en in the Plural, the Dativ and the Genitiv, and in the
+#: Akkusativ Singular Maskulinum; -e everywhere else.
+SCHWACHE_ENDUNGEN = _table({
+    #             Mask  Fem   Neutr Plural
+    "Nominativ": "e     e     e     en",
+    "Akkusativ": "en    e     e     en",
+    "Dativ":     "en    en    en    en",
+    "Genitiv":   "en    en    en    en",
+})  # fmt: skip
+
+#: The adjective endings by Adjektivflexion.
+ADJEKTIV_ENDUNGEN = {STARK: STARKE_ENDUNGEN, SCHWACH: SCHWACHE_ENDUNGEN}

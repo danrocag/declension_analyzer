@@ -1,13 +1,13 @@
 """The Artikelwortform and HatEndung Rules, on hand-built parses, and on real parses."""
 import pytest
-from helpers import make_doc
+from helpers import cells, forced_cell, make_doc
 
 from declension_analyzer.analysis import analyze
 from declension_analyzer.derivation import Context
 from declension_analyzer.explain import prose
 from declension_analyzer.lexicon import default_lexicon
 from declension_analyzer.pipeline import load_model
-from declension_analyzer.rules import Artikelwortform, Genus, HatEndung, Kasus, Numerus
+from declension_analyzer.rules import Artikelwortform, HatEndung
 
 LEXICON = default_lexicon()
 ART, NOUN = 1, 2
@@ -51,16 +51,6 @@ SPALTEN = ("Maskulinum", "Femininum", "Neutrum", "Plural")
 ALL_CELLS = [(kasus, spalte) for kasus in KASUS for spalte in SPALTEN]
 
 
-def cells(table, stem=None, new_stem=None):
-    """(Kasus, Spalte, form) for each cell of a table written as in the doc; stem → new_stem in each form."""
-    header, *rows = table.strip().splitlines()
-    spalten = header.split()
-    for row in rows:
-        kasus, *forms = row.split()
-        for spalte, form in zip(spalten, forms):
-            yield kasus, spalte, form.replace(stem, new_stem, 1) if stem else form
-
-
 def mit(lemma, word=None):
     """mit + an Artikelwort with this lemma + Kind. The test forces the Cell and hides the Artikelwort."""
     morph = "Case=Dat|Gender=Neut|Number=Sing"
@@ -72,15 +62,8 @@ def mit(lemma, word=None):
     ])  # fmt: skip
 
 
-def forced_cell(kasus, spalte):
-    """Force the phrase of Kind into one cell: (Kasus, Genus) in the Singular, or (Kasus, Plural)."""
-    if spalte == "Plural":
-        return {Kasus(NOUN): kasus, Numerus(NOUN): "Plural"}
-    return {Kasus(NOUN): kasus, Numerus(NOUN): "Singular", Genus(NOUN): spalte}
-
-
 def derive(lemma, q, kasus, spalte):
-    return Context(mit(lemma), LEXICON, hidden=frozenset({ART}), forced=forced_cell(kasus, spalte)).derive(q)
+    return Context(mit(lemma), LEXICON, hidden=frozenset({ART}), forced=forced_cell(NOUN, kasus, spalte)).derive(q)
 
 
 # --- Artikelwortform ---------------------------------------------------------------------------
@@ -212,7 +195,7 @@ def test_hat_endung_out_of_scope_is_undetermined(lemma):
 def test_the_explanation_of_each_subrule(lemma, word, q, kasus, spalte, line):
     doc = mit(lemma, word)
 
-    d = Context(doc, LEXICON, forced=forced_cell(kasus, spalte)).derive(q(ART))
+    d = Context(doc, LEXICON, forced=forced_cell(NOUN, kasus, spalte)).derive(q(ART))
 
     assert prose(d, doc)[0] == line
 

@@ -191,5 +191,5 @@ def test_every_entry_of_the_doc_lists_carries_its_duden_citation():
         tables = tomllib.load(f)
 
     entries = [(table, lemma, entry) for table, rows in tables.items() for lemma, entry in rows.items()]
-    assert len(entries) == 13 + 29
+    assert len(entries) == 13 + 29 + 1 + 25  # Artikelwörter, prepositions, ↑1526, invariable adjectives
     assert [(table, lemma) for table, lemma, entry in entries if not entry["duden"].startswith("↑")] == []

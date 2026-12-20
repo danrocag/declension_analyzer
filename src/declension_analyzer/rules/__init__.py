@@ -75,4 +75,4 @@ class Pronomenform(Question):
 
 
 # Importing the submodules registers their Rules.
-from declension_analyzer.rules import artikelwort, phrase  # noqa: E402, F401
+from declension_analyzer.rules import adjektiv, artikelwort, phrase  # noqa: E402, F401

@@ -35,6 +35,19 @@ def mit(word, lemma):
     ])
 
 
+def mit_klein(word=None, lemma=None):
+    """mit + an Artikelwort, if given + an adjective + Kind: the doc and the adjective's index."""
+    dat = "Case=Dat|Gender=Neut|Number=Sing"
+    rows = [("mit", "mit", "ADP", "ROOT", 0, "")]
+    if word:
+        rows.append((word, lemma, "DET", "nk", 3, dat))
+    rows += [
+        ("kleinen", "klein", "ADJ", "nk", len(rows) + 1, f"{dat}|Degree=Pos"),
+        ("Kind", "Kind", "NOUN", "nk", 0, dat),
+    ]
+    return make_doc(rows), len(rows) - 2
+
+
 def labels(kind):
     return [label for label, forced in PARADIGMS[kind].forcings(noun=KIND, word=DEM)]
 
@@ -141,6 +154,11 @@ CHECKED = {
         ("der in mit dem Kind", MIT_DEM_KIND, DEM),
         ("dieser in mit diesem Kind", mit("diesem", "dieser"), DEM),
         ("ein in mit einem Kind", mit("einem", "ein"), DEM),  # no form in the Plural: skipped there
+    ],
+    parse.ADJEKTIV: [
+        ("klein in mit dem kleinen Kind", *mit_klein("dem", "der")),
+        ("klein in mit einem kleinen Kind", *mit_klein("einem", "ein")),  # einem reads the Cell for HatEndung
+        ("klein in mit kleinem Kind", *mit_klein()),
     ],
 }
 

@@ -2,6 +2,7 @@ import spacy
 from spacy.tokens import Doc
 
 from declension_analyzer.lexicon.doc_lists import key
+from declension_analyzer.rules import Genus, Kasus, Numerus
 
 # A blank German pipeline: its vocab holds the strings, no model is loaded.
 _VOCAB = spacy.blank("de").vocab
@@ -24,6 +25,23 @@ def make_doc(rows):
         heads=list(heads),
         morphs=list(morphs),
     )
+
+
+def cells(table, stem=None, new_stem=None):
+    """(Kasus, Spalte, form) for each cell of a table written as in the doc; stem → new_stem in each form."""
+    header, *rows = table.strip().splitlines()
+    spalten = header.split()
+    for row in rows:
+        kasus, *forms = row.split()
+        for spalte, form in zip(spalten, forms):
+            yield kasus, spalte, form.replace(stem, new_stem, 1) if stem else form
+
+
+def forced_cell(noun, kasus, spalte):
+    """Force the phrase headed by noun into one cell: (Kasus, Genus) in the Singular, or (Kasus, Plural)."""
+    if spalte == "Plural":
+        return {Kasus(noun): kasus, Numerus(noun): "Plural"}
+    return {Kasus(noun): kasus, Numerus(noun): "Singular", Genus(noun): spalte}
 
 
 class DictSource:
