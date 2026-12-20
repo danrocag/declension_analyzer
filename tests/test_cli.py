@@ -30,7 +30,7 @@ def test_sentence_regenerates_the_definite_article(capsys):
     assert dem["forms"] == {"dem": "standard"}
     assert dem["regenerated"] is True
     found = dict(subrules(dem["derivation"]))
-    assert found["kasus/funktion"] == {"funktion": "Dativobjekt"}
+    assert found["kasus/funktion"] == {"funktion": "Dativobjekt", "nomen": "Kind"}
     assert found["numerus/aus-parse"] == {"wort": "Kind"}
     assert found["genus/lexikon"] == {"lemma": "Kind"}
 

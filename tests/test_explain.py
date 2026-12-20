@@ -25,26 +25,29 @@ def word(doc, i):
 
 # --- The der article ---------------------------------------------------------------------------
 
+DEM_IN_MIT_DEM_KIND = [
+    "Nach „mit“ steht der Dativ.",
+    "„Kind“ ist neutral („das Kind“).",
+    "Also: „dem“ = bestimmter Artikel, Dativ Singular neutral.",
+]
+
 
 def test_the_explanation_of_dem_in_mit_dem_kind():
+    # The reasons first, the form last; the Numerus, read from the parse, has no line of its own.
     analysis = word(MIT_DEM_KIND, DEM)
 
-    assert prose(analysis.derivation, MIT_DEM_KIND) == [
-        "dem = the definite article in the Dativ Neutrum",
-        "Dativ: the preposition mit governs it",
-        "Singular: the parser's reading of Kind",
-        "Neutrum: the Genus of Kind",
-    ]
+    assert prose(analysis.derivation, MIT_DEM_KIND) == DEM_IN_MIT_DEM_KIND
 
 
-def test_the_learners_explanation_shows_the_blank_as_a_gap():
+def test_the_learners_explanation_names_the_correct_form():
+    # It is feedback, shown after the learner has answered: no gap.
     blank = word(MIT_DEM_KIND, DEM).blank
 
-    assert prose(blank.masked, MIT_DEM_KIND, blank.hidden)[0] == "___ = the definite article in the Dativ Neutrum"
-    assert blank.to_json()["explanation"][0] == "___ = the definite article in the Dativ Neutrum"
+    assert prose(blank.masked, MIT_DEM_KIND) == DEM_IN_MIT_DEM_KIND
+    assert blank.to_json()["explanation"] == DEM_IN_MIT_DEM_KIND
 
 
-def test_an_explanation_is_given_for_an_abstention_as_far_as_the_derivation_got():
+def test_an_undetermined_derivation_has_no_explanation():
     # The parser gave Kind no Numerus: with dem hidden, nothing shows it.
     doc = make_doc([
         # word    lemma   pos     dep     head  morph
@@ -55,11 +58,7 @@ def test_an_explanation_is_given_for_an_abstention_as_far_as_the_derivation_got(
     blank = word(doc, DEM).blank
 
     assert not blank.suitable
-    assert blank.to_json()["explanation"] == [
-        "Artikelwortform(___) cannot be decided: needs Numerus(Kind), which is Undetermined",
-        "Dativ: the preposition mit governs it",
-        "Numerus(Kind) cannot be decided: nothing visible in the phrase shows the Numerus",
-    ]
+    assert blank.to_json()["explanation"] == []
     assert blank.to_json()["topics"] == ["kasus/praeposition"]
 
 
@@ -75,25 +74,21 @@ def test_dem_in_ich_gebe_dem_kleinen_kind_ein_rotes_buch():
     doc = spacy.load("de_core_news_sm")("Ich gebe dem kleinen Kind ein rotes Buch.")
     dem = word(doc, 2).to_json()
 
-    assert dem["explanation"] == [
-        "dem = the definite article in the Dativ Neutrum",  # the definite-article form
-        "Dativ: the phrase is the Dativobjekt",  # the Kasus and its source
-        "Singular: the parser's reading of Kind",  # the Numerus and the word it comes from
-        "Neutrum: the Genus of Kind",  # the Genus of Kind
+    explanation = [
+        "„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ.",  # the Kasus and its reason
+        "„Kind“ ist neutral („das Kind“).",  # the Genus of Kind
+        "Also: „dem“ = bestimmter Artikel, Dativ Singular neutral.",  # the form, with its Cell
     ]
-    assert dem["blank"]["explanation"] == [
-        "___ = the definite article in the Dativ Neutrum",
-        "Dativ: the phrase is the Dativobjekt",
-        "Singular: the parser's reading of Kind",
-        "Neutrum: the Genus of Kind",
-    ]
+    assert dem["explanation"] == explanation
+    assert dem["blank"]["explanation"] == explanation
 
 
 # --- Toy Rules ---------------------------------------------------------------------------------
 
-LEAF = Subrule("toy/leaf", "↑1", "{value}: a leaf about {wort}")
+LEAF = Subrule("toy/leaf", "↑1", "{value:zitat} über {wort:zitat}")
 SILENT = Subrule("toy/silent", "↑2", "")
-TOP = Subrule("toy/top", "↑3", "{value} = built from the leaf")
+TOP = Subrule("toy/top", "↑3", "Also: {value:zitat}")
+BY_WORD = Subrule("toy/by-word", "↑4", {"Kind": "„{wort}“ ist ein Kind.", "dem": "„{wort}“ ist ein Artikel."}, by="wort")
 
 
 class ToyLeaf(Question):
@@ -135,28 +130,41 @@ def toy_gives_up(q, ctx):
     ctx.undetermined("lexicon", "the toy Lexicon lacks it")
 
 
-def test_a_decision_with_an_empty_template_is_left_out_but_its_children_are_not():
+class ToyByWord(Question):
+    """A toy Question whose template is picked by the word it names."""
+
+
+@rule(ToyByWord)
+def toy_by_word(q, ctx):
+    ctx.decide(True, BY_WORD, wort=WordRef(q.tok))
+
+
+MARKED_LEAF = "„eins“ oder „zwei“ (auch möglich, aber weniger üblich) über „Kind“"
+
+
+def test_the_decisions_come_after_those_they_asked_for_each_once_empty_templates_left_out():
     d = Context(MIT_DEM_KIND, LEXICON).derive(ToyTop(DEM))
 
-    assert prose(d, MIT_DEM_KIND) == [
-        "drei = built from the leaf",
-        "eins / zwei (marked): a leaf about Kind",  # once, although two Decisions asked for it
-    ]
+    assert prose(d, MIT_DEM_KIND) == [MARKED_LEAF, "Also: „drei“"]
 
 
-def test_a_hidden_word_appears_as_a_gap():
+def test_a_hidden_word_is_named_since_the_prose_is_feedback():
     d = Context(MIT_DEM_KIND, LEXICON, hidden=frozenset({KIND})).derive(ToyLeaf(DEM))
 
-    assert prose(d, MIT_DEM_KIND, frozenset({KIND})) == ["eins / zwei (marked): a leaf about ___"]
+    assert prose(d, MIT_DEM_KIND) == [MARKED_LEAF]
 
 
-def test_an_undetermined_decision_cannot_be_decided_and_says_why():
+def test_an_undetermined_derivation_gives_no_lines():
     d = Context(MIT_DEM_KIND, LEXICON).derive(ToyGivesUp(DEM))
 
-    assert prose(d, MIT_DEM_KIND) == [
-        "ToyGivesUp(dem) cannot be decided: the toy Lexicon lacks it",
-        "eins / zwei (marked): a leaf about Kind",
-    ]
+    assert prose(d, MIT_DEM_KIND) == []
+
+
+def test_a_template_can_be_picked_by_a_param():
+    ctx = Context(MIT_DEM_KIND, LEXICON)
+
+    assert prose(ctx.derive(ToyByWord(KIND)), MIT_DEM_KIND) == ["„Kind“ ist ein Kind."]
+    assert prose(ctx.derive(ToyByWord(DEM)), MIT_DEM_KIND) == ["„dem“ ist ein Artikel."]
 
 
 def test_topics_list_every_subrule_id_once():

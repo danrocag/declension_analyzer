@@ -73,7 +73,7 @@ class Blank:
             "candidates": self.candidates,
             "correct": explain.chosen_to_json(self.correct, doc),
             "cells_without_form": [asdict(c) for c in self.cells_without_form],
-            "explanation": explain.prose(self.masked, doc, self.hidden),
+            "explanation": explain.prose(self.masked, doc),
             "topics": explain.topics(self.masked),
         }
 

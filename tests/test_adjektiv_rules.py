@@ -138,7 +138,7 @@ def test_adjektivflexion_artikelwort_ohne_endung():
 
     assert d.chosen == {"stark": "standard"}
     assert d.subrule.id == "adjektivflexion/artikelwort-ohne-endung"
-    assert d.params == {"art": WordRef(EIN)}
+    assert d.params == {"art": WordRef(EIN), "kasus": "Akkusativ", "spalte": "Neutrum"}  # for the prose
 
 
 # ↑1518
@@ -264,14 +264,16 @@ def test_adjektivform_endung():
 
     assert d.chosen == {"kleinen": "standard"}
     assert d.subrule.id == "adjektivform/endung"
-    assert d.params == {"stamm": "klein", "endung": "schwach -en", "kasus": "Dativ", "spalte": "Neutrum"}
+    assert d.params == {"stamm": ("klein",), "flexion": ("schwach",), "endung": ("en",), "kasus": "Dativ",
+                        "spalte": "Neutrum"}  # fmt: skip
 
 
 def test_the_form_after_ein_without_an_ending_is_strong():
     d = derive(GEBE, Adjektivform(ROTES))
 
     assert d.chosen == {"rotes": "standard"}
-    assert d.params == {"stamm": "rot", "endung": "stark -es", "kasus": "Akkusativ", "spalte": "Neutrum"}
+    assert d.params == {"stamm": ("rot",), "flexion": ("stark",), "endung": ("es",), "kasus": "Akkusativ",
+                        "spalte": "Neutrum"}  # fmt: skip
 
 
 # ↑1526
@@ -279,7 +281,8 @@ def test_under_a_schwankung_both_forms_are_standard():
     d = derive(WEGEN, Adjektivform(KLUGE))
 
     assert list(d.chosen.items()) == [("kluge", "standard"), ("klugen", "standard")]
-    assert d.params == {"stamm": "klug", "endung": "stark -e / schwach -en", "kasus": "Nominativ", "spalte": "Plural"}
+    assert d.params == {"stamm": ("klug",), "flexion": ("stark", "schwach"), "endung": ("e", "en"),
+                        "kasus": "Nominativ", "spalte": "Plural"}  # fmt: skip
 
 
 def test_a_schwankung_in_a_cell_where_stark_and_schwach_agree_gives_one_form():
@@ -303,7 +306,8 @@ def test_adjektivform_endung_in_every_cell(flexion, kasus, spalte, form):
     d = derive(doc, Adjektivform(adj), hidden=frozenset({adj}), forced=forced)
 
     assert d.chosen == {form: "standard"}
-    assert d.params == {"stamm": "kalt", "endung": f"{flexion} -{form[4:]}", "kasus": kasus, "spalte": spalte}
+    assert d.params == {"stamm": ("kalt",), "flexion": (flexion,), "endung": (form[4:],), "kasus": kasus,
+                        "spalte": spalte}  # fmt: skip
 
 
 # ↑491, ↑1521
@@ -334,36 +338,42 @@ def test_adjektivform_unveraenderlich(doc, form, duden):
 # --- Explanations ------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("doc, q, line", [
-    (GEBE, Adjektivform(KLEINEN), "kleinen = klein + schwach -en for the Dativ Neutrum"),
-    (WEGEN, Adjektivform(KLUGE), "kluge / klugen = klug + stark -e / schwach -en for the Nominativ Plural"),
-    (LILA, Adjektivform(ADJ), "lila = lila, which never inflects"),
-    (GEBE, Adjektivflexion(KLEINEN), "schwach: dem before it already carries the ending (Hauptmerkmalträger)"),
+    (GEBE, Adjektivform(KLEINEN), "Also: „kleinen“ = „klein“ + „-en“ (schwache Endung, Dativ Singular neutral)."),
+    (LILA, Adjektivform(ADJ), "„lila“ wird nie dekliniert. Also: „lila“."),
+    (GEBE, Adjektivflexion(KLEINEN),
+     "„dem“ hat schon eine Endung, die den Fall zeigt. Darum bekommt das Adjektiv nur die schwache Endung."),
     (GEBE, Adjektivflexion(ROTES),
-     "stark: ein before it has no ending, so the adjective carries it (Hauptmerkmalträger)"),
+     "„ein“ hat im Akkusativ Singular neutral keine Endung. Darum zeigt das Adjektiv den Fall selbst: starke Endung."),
     (TRINKT, Adjektivflexion(KALTES),
-     "stark: no Artikelwort precedes it, so it carries the ending (Hauptmerkmalträger)"),
-    (WEGEN, Adjektivflexion(KLUGE), "stark / schwach: after manche in the Plural, both are standard"),
-    (HOHE, Adjektivstamm(ADJ), "hoh: hoch becomes hoh- before an ending"),
-    (DUNKLER, Adjektivstamm(ADJ), "dunkl: dunkel drops the e of -el before an ending"),
-    (TEURES, Adjektivstamm(ADJ), "teur / teuer: after a diphthong, teuer may drop the e of -er before an ending"),
-    (MUEDEN, Adjektivstamm(ADJ), "müd: the final e of müde merges with the ending"),
+     "Vor dem Adjektiv steht kein Artikelwort. Darum zeigt das Adjektiv den Fall selbst: starke Endung."),
+    (WEGEN, Adjektivflexion(KLUGE), "Nach „manche“ im Plural sind die starke und die schwache Endung richtig."),
+    (HOHE, Adjektivstamm(ADJ), "„hoch“ wird vor einer Endung zu „hoh-“."),
+    (DUNKLER, Adjektivstamm(ADJ), "„dunkel“ verliert vor einer Endung das „e“: „dunkl-“."),
+    (TEURES, Adjektivstamm(ADJ), "„teuer“ kann vor einer Endung das „e“ verlieren: „teur-“ oder „teuer-“."),
+    (MUEDEN, Adjektivstamm(ADJ), "Das „e“ am Ende von „müde“ verschmilzt mit der Endung: „müd-“."),
 ])  # fmt: skip
 def test_the_explanation_of_each_subrule(doc, q, line):
-    assert prose(derive(doc, q), doc)[0] == line
+    # Each Decision's line comes after those of the Decisions it asked for: its own is the last.
+    assert prose(derive(doc, q), doc)[-1] == line
+
+
+def test_two_correct_forms_are_both_named():
+    assert prose(derive(WEGEN, Adjektivform(KLUGE)), WEGEN)[-2:] == [
+        "Also: „kluge“ oder „klugen“ = „klug“ + „-e“ oder „-en“ (starke oder schwache Endung, Nominativ Plural).",
+        "Beide Formen sind richtig: „kluge“ und „klugen“.",
+    ]
 
 
 def test_an_unchanged_stem_is_left_out_of_the_prose():
     assert prose(derive(GEBE, Adjektivstamm(KLEINEN)), GEBE) == []
 
 
-def test_the_explanation_names_the_sources_of_the_cell_and_of_stark_or_schwach():
+def test_the_explanation_gives_the_reasons_for_the_cell_and_for_stark_or_schwach_then_the_form():
     assert prose(derive(GEBE, Adjektivform(KLEINEN)), GEBE) == [
-        "kleinen = klein + schwach -en for the Dativ Neutrum",
-        "Dativ: the phrase is the Dativobjekt",
-        "Singular: the parser's reading of Kind",
-        "Neutrum: the Genus of Kind",
-        "schwach: dem before it already carries the ending (Hauptmerkmalträger)",
-        "yes: der always has an ending",
+        "„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ.",
+        "„Kind“ ist neutral („das Kind“).",
+        "„dem“ hat schon eine Endung, die den Fall zeigt. Darum bekommt das Adjektiv nur die schwache Endung.",
+        "Also: „kleinen“ = „klein“ + „-en“ (schwache Endung, Dativ Singular neutral).",
     ]
 
 
@@ -412,11 +422,12 @@ def test_dem_and_kleinen_as_the_blanks_of_one_exercise():
 
     assert (dem.blank.suitable, kleinen.blank.suitable) == (True, True)
     explanation = kleinen.blank.to_json()["explanation"]
-    assert explanation[:2] == [
-        "___ = klein + schwach -en for the Dativ Neutrum",
-        "Dativ: the phrase is the Dativobjekt",
+    assert explanation == [
+        "„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ.",
+        "„Kind“ ist neutral („das Kind“).",
+        "„dem“ hat schon eine Endung, die den Fall zeigt. Darum bekommt das Adjektiv nur die schwache Endung.",
+        "Also: „kleinen“ = „klein“ + „-en“ (schwache Endung, Dativ Singular neutral).",
     ]
-    assert "schwach: ___ before it already carries the ending (Hauptmerkmalträger)" in explanation
 
 
 @pytest.mark.model

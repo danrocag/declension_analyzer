@@ -77,7 +77,7 @@ def test_the_derivation_as_json():
         "undetermined": None,
         "subrule": "kasus/funktion",
         "duden": "↑199",
-        "params": {"funktion": "Dativobjekt"},
+        "params": {"funktion": "Dativobjekt", "nomen": "Kind"},
         "premises": [{"fact": "funktion(Kind)", "value": "Dativobjekt", "source": "parse-relation", "token": 4}],
         "hidden": [],
         "children": [],
@@ -122,10 +122,9 @@ def test_every_word_has_a_blank_section():
         "correct": {"dem": "standard"},
         "cells_without_form": [],
         "explanation": [
-            "___ = the definite article in the Dativ Neutrum",
-            "Dativ: the phrase is the Dativobjekt",
-            "Singular: the parser's reading of Kind",
-            "Neutrum: the Genus of Kind",
+            "„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ.",
+            "„Kind“ ist neutral („das Kind“).",
+            "Also: „dem“ = bestimmter Artikel, Dativ Singular neutral.",
         ],
         "topics": ["artikelwortform/der", "kasus/funktion", "numerus/aus-parse", "genus/lexikon"],
     }

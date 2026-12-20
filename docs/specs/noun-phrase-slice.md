@@ -31,7 +31,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 - Rules for nouns of Flexionsklassen I, II, IV and V.
 - Regenerate-and-compare, including the clause rule.
 - Suitability by masking, Candidate forms, several Blanks in one exercise.
-- Explanations and JSON output.
+- Explanations, in German for the learner, and JSON output.
 - The sentence pre-filter.
 - The Wikipedia pipeline and the CLI.
 - Tests.
@@ -50,7 +50,6 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 - Preposition–article fusion (*zum, im* as Artikelwörter).
 - A plural lexicon.
 - Case-assignment Rules beyond the preposition table.
-- German explanation templates.
 - A front end.
 
 ## Design
@@ -82,7 +81,7 @@ Every Derivation is built the same way. The pipeline asks a Context for the word
   | `OBSERVED_FORM` | the word as written | **yes** |
 
 - **`Premise`**: the fact's name, value, `Source`, and the index of the token it rests on.
-- **`Subrule`**: an id (`kasus/funktion`), its Duden citation (`↑199`), and an explanation template. The template is filled with `{value}` and the Decision's params. An empty template means the Decision is left out of the prose.
+- **`Subrule`**: an id (`kasus/funktion`), its Duden citation (`↑199`), and an explanation template. The template is filled with `{value}` and the Decision's params. An empty template means the Decision is left out of the prose. A template may instead be a mapping with one line per value of the param named by `by` (`kasus/funktion` has one per Funktion).
 - **`Decision`**: the Question; `chosen`; the Subrule and its params; its Premises; the Premises that were hidden; its children (the Decisions it asked for).
   - `chosen` maps each value to its Verdict (`standard` / `marked`). Several values means a Schwankung.
   - `chosen == {}` means the grammar has **no form** for this cell (e.g. *ein* in the Plural, ↑441).
@@ -202,11 +201,55 @@ For each sentence that passes the pre-filter:
 
 ### Explanations (`explain.py`)
 
-- **Prose.** Walk the Derivation depth first, each Decision once, and fill each Subrule's template with `{value}` and the params. Words that are hidden appear as `___`. The language is English with the doc's German terms (*"kleinen = klein + schwach -en for the Dativ Neutrum"*; *"schwach: dem before it already carries the ending (Hauptmerkmalträger)"*). Duden citations stay out of the prose; they are in the structured output.
+The explanations are feedback for a learner at level B1–B2, shown after they have answered. They are German, they name the correct forms, and they say nothing about how the analyzer works.
+
+- **Audience and terms.** The learner knows the case names, Singular and Plural, and der/die/das, but no Duden terms. A Duden concept is explained in plain words and never named: *Hauptmerkmalträger* becomes *„… hat schon eine Endung, die den Fall zeigt“*. The prose uses *maskulin / feminin / neutral* with the article (*„Hund“ ist maskulin („der Hund“)*), *Nomen*, *Artikelwort*, *bestimmter Artikel*, *starke / schwache Endung*, and names a Cell as *Dativ Singular maskulin* or *Dativ Plural*. It avoids *Kasus*, *Numerus*, *Genus*, *Spalte* and *Flexionsklasse*.
+- **Quotes.** Every piece of language being talked about stands in German quotes: words of the sentence („mit“), lemmas („alt“), forms („alten“), stems („teur-“), endings („-en“), letters („e“), the article hint („der Hund“), question words („wo?“) and verbs („sein“). Grammar terms are not quoted.
+- **No provenance.** The prose never mentions the parser or the Lexicon; that lives in `derivation`. A Decision has a line only when it gives a grammatical reason. Facts without one (a Kasus from the parse fallback, the Numerus) appear only in the conclusion, which always names the Cell. HatEndung has no line of its own: the line for stark or schwach says whether the Artikelwort has an ending.
+- **Shape.** One German sentence (or two) per line, in reasoning order: each Decision after the Decisions it asked for, so the form comes last, as *„Also: …“*. Each Decision appears once. `explanation` is a list of strings.
+- **Undetermined.** If the Derivation is Undetermined, the explanation is `[]`. How far it got is in `derivation`, and why in the Suitability reasons, which stay English diagnostics.
+- **Two correct forms.** A Schwankung reads *„Beide Formen sind richtig: „teurem“ und „teuerem“."*. A *marked* form is followed by *„(auch möglich, aber weniger üblich)“*.
+- **Duden citations** stay out of the prose; they are in `derivation`.
 - **Two explanations per word:**
-  - `explanation` comes from the full Derivation. It is the analysis, available even for Abstentions as far as the Derivation got.
-  - `blank.explanation` comes from the masked Derivation. It is what the learner can be told, because it only uses what the learner sees.
+  - `explanation` comes from the full Derivation.
+  - `blank.explanation` comes from the masked Derivation, so it only uses clues the learner sees. Both name the correct forms: there is no gap in the prose.
 - **Topics:** the Subrule ids in the masked Derivation, so exercises can be picked by topic.
+
+The lines, by Subrule ("—": no line):
+
+| Subrule | Line |
+|---|---|
+| `kasus/praeposition` | Nach „mit“ steht der Dativ. |
+| `kasus/wechselpraeposition-aus-parse` | Nach „in“ steht der Dativ bei einem Ort („wo?“) und der Akkusativ bei einer Richtung („wohin?“). Hier: Dativ. |
+| `kasus/funktion` | „Hund“ ist das Subjekt („wer?“). Das Subjekt steht im Nominativ. *Likewise* das Akkusativobjekt („wen oder was?“), das Dativobjekt („wem?“), das Genitivobjekt („wessen?“). Genitivattribut: „Vaters“ ergänzt ein anderes Nomen („wessen?“). Dann steht der Genitiv. Prädikativ: „Lehrer“ steht nach „sein“, „werden“ oder „bleiben“. Dann steht der Nominativ. |
+| `kasus/aus-parse`, `numerus/aus-parse` | — |
+| `genus/lexikon` | „Hund“ ist maskulin („der Hund“). |
+| `genus/kein-genus-im-plural` | Im Plural gibt es keinen Unterschied zwischen maskulin, feminin und neutral. |
+| `hat-endung/*` | — |
+| `adjektivflexion/artikelwort-mit-endung` | „seinem“ hat schon eine Endung, die den Fall zeigt. Darum bekommt das Adjektiv nur die schwache Endung. |
+| `adjektivflexion/artikelwort-ohne-endung` | „ein“ hat im Nominativ Singular maskulin keine Endung. Darum zeigt das Adjektiv den Fall selbst: starke Endung. |
+| `adjektivflexion/ohne-artikelwort` | Vor dem Adjektiv steht kein Artikelwort. Darum zeigt das Adjektiv den Fall selbst: starke Endung. |
+| `adjektivflexion/schwankung` | Nach „einige“ im Plural sind die starke und die schwache Endung richtig. |
+| `adjektivstamm/hoch` | „hoch“ wird vor einer Endung zu „hoh-“. |
+| `adjektivstamm/el-tilgung` | „dunkel“ verliert vor einer Endung das „e“: „dunkl-“. |
+| `adjektivstamm/er-nach-diphthong` | „teuer“ kann vor einer Endung das „e“ verlieren: „teur-“ oder „teuer-“. |
+| `adjektivstamm/stamm-e` | Das „e“ am Ende von „leise“ verschmilzt mit der Endung: „leis-“. |
+| `adjektivstamm/unveraendert` | — |
+| `adjektivform/endung` | Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular maskulin). |
+| `adjektivform/unveraenderlich` | „lila“ wird nie dekliniert. Also: „lila“. |
+| `artikelwortform/der` | Also: „dem“ = bestimmter Artikel, Dativ Singular maskulin. |
+| `artikelwortform/dieser-typ` | Also: „diesem“ = „dies-“ + „-em“ (Dativ Singular maskulin). |
+| `artikelwortform/ein-typ` | Also: „seinem“ = „sein“ + „-em“ (Dativ Singular maskulin). Without an ending: Also: „ein“ = „ein“ ohne Endung (Nominativ Singular maskulin). |
+| `artikelwortform/ein-ohne-plural` | „ein“ hat keinen Plural. Also: Hier steht kein Artikelwort. |
+
+For example, *mit seinem alten Hund*, for *alten*:
+
+```
+Nach „mit“ steht der Dativ.
+„Hund“ ist maskulin („der Hund“).
+„seinem“ hat schon eine Endung, die den Fall zeigt. Darum bekommt das Adjektiv nur die schwache Endung.
+Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular maskulin).
+```
 
 ### Output
 
@@ -300,7 +343,7 @@ Results with the real `de_core_news_sm` 3.8.0 parse ("✓" = can be a Blank):
 | *Er wohnt mit dem Bruder meines alten Freundes in der Stadt.* | *Er*: Abstention. *dem* ✓ (*mit*). *Bruder* ✓ (Candidate forms *Bruder Bruders*). *meines* ✓. *alten* ✓ (schwach after *meines*). *Freundes* ✓ (*Freundes*/*Freunds*). *der* ✓ (Wechselpräposition, Kasus from the parse of *Stadt*). *Stadt*: Abstention, only one Candidate form. |
 | *Der Student hilft dem alten Präsidenten.* | *Präsidenten*: mismatch (*Präsident* is not in the doc's list of weak nouns). *Der*, *Student*, *dem*, *alten*: Abstentions by the clause rule. |
 
-For every regenerated word, `explanation` must name the Kasus source, the Numerus source, the Genus source, and, where present, the strong/weak decision and its reason. In the learner's explanation of a Blank, the blanked word appears as `___`.
+For every regenerated word, `explanation` is German, names every grammatical reason the Derivation used (the Kasus, the Genus, and where present the strong/weak decision and its reason), ends with the correct forms, and does not mention the parser or the Lexicon.
 
 ## Changes since the prototype
 

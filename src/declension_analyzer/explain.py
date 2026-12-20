@@ -1,13 +1,23 @@
 """Renderers over a Derivation.
 
 to_json   the structured Derivation, with Subrule ids, Duden citations and Premises
-prose     the Derivation as English, one line per Decision; hidden words appear as ___
+prose     the Derivation as German feedback for the learner, the reasons first and the form last
 topics    the Subrule ids of a Derivation, so exercises can be picked by topic
+
+The prose is shown after the learner has answered, so it names every word, hidden or not. It says
+nothing about where a fact comes from (the parser, the Lexicon): that is in to_json.
 """
+import string
+from typing import Mapping
+
 from declension_analyzer.derivation import Decision, Premise, WordRef, label
 from declension_analyzer.rules.paradigm import is_form_question
+from declension_analyzer.rules.tables import PLURAL
 
-BLANK = "___"
+GENUS = {"Maskulinum": "maskulin", "Femininum": "feminin", "Neutrum": "neutral"}
+ARTIKEL = {"Maskulinum": "der", "Femininum": "die", "Neutrum": "das"}  # for „der Hund“
+FLEXION = {"stark": "starke", "schwach": "schwache"}  # for „starke Endung“
+MARKED = " (auch möglich, aber weniger üblich)"
 
 
 def _value(v, doc):
@@ -39,40 +49,95 @@ def to_json(d: Decision, doc) -> dict:
     }
 
 
-def _text(v, doc, hidden) -> str:
-    """A value or param as prose: a word as its text, or ___ if it is hidden."""
-    if isinstance(v, WordRef):
-        return BLANK if v.i in hidden else doc[v.i].text
-    if isinstance(v, bool):
-        return "yes" if v else "no"
-    return str(v)
+class _German(string.Formatter):
+    """Fills a template with the Decision's chosen values ({value}) and its params.
 
+    A field is one value, a tuple of values, or the chosen values with their Verdicts; several are
+    joined with „oder“, and a marked one gets a note. A word (WordRef) is its text. The format spec
+    says how a value reads:
 
-def _chosen_text(d: Decision, doc, hidden) -> str:
-    """The chosen values as prose. The forms of a hidden word are what the learner must find: ___."""
-    if d.question.tok in hidden and is_form_question(d.question):
-        return BLANK
-    if not d.chosen:
-        return "no form"
-    return " / ".join(
-        _text(v, doc, hidden) + ("" if verdict == "standard" else f" ({verdict})") for v, verdict in d.chosen.items()
-    )
-
-
-def prose(d: Decision, doc, hidden: frozenset[int] = frozenset()) -> list[str]:
-    """One line per Decision, depth first, each Decision once.
-
-    A determined Decision fills its Subrule's template with {value} and its params, and is left out if
-    the template is empty. An Undetermined Decision says that it cannot be decided, and why. Duden
-    citations stay out: they are in to_json.
+    zitat „alt“    stamm „teur-“    endung „-en“    angehaengt + „-em“, or ohne Endung
+    spalte Singular maskulin, or Plural    genus maskulin    artikel der    flexion starke
     """
+
+    def __init__(self, doc):
+        self.doc = doc
+
+    def format_field(self, value, format_spec: str) -> str:
+        if isinstance(value, dict):
+            items = list(value.items())
+        else:
+            items = [(v, "standard") for v in (value if isinstance(value, tuple) else (value,))]
+        return " oder ".join(
+            self._one(v, format_spec) + (MARKED if verdict == "marked" else "") for v, verdict in items
+        )
+
+    def _one(self, v, spec: str) -> str:
+        v = _value(v, self.doc)
+        match spec:
+            case "":
+                return str(v)
+            case "zitat":
+                return f"„{v}“"
+            case "stamm":
+                return f"„{v}-“"
+            case "endung":
+                return f"„-{v}“"
+            case "angehaengt":
+                return f"+ „-{v}“" if v else "ohne Endung"
+            case "spalte":
+                return PLURAL if v == PLURAL else f"Singular {GENUS[v]}"
+            case "genus":
+                return GENUS[v]
+            case "artikel":
+                return ARTIKEL[v]
+            case "flexion":
+                return FLEXION[v]
+        raise ValueError(f"no format spec {spec!r} in the prose")
+
+
+def _reasoning_order(d: Decision) -> list[Decision]:
+    """Every Decision of the Derivation once, each after the Decisions it asked for."""
+    seen: set[int] = set()
+    order: list[Decision] = []
+
+    def visit(x: Decision) -> None:
+        if id(x) not in seen:
+            seen.add(id(x))
+            for child in x.children:
+                visit(child)
+            order.append(x)
+
+    visit(d)
+    return order
+
+
+def _template(d: Decision, doc) -> str:
+    template = d.subrule.template
+    return template[_value(d.params[d.subrule.by], doc)] if isinstance(template, Mapping) else template
+
+
+def _und(words: list[str]) -> str:
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " und " + words[-1]
+
+
+def prose(d: Decision, doc) -> list[str]:
+    """German feedback, one line per Decision that gives a reason, in reasoning order: the form comes last.
+
+    A Decision whose template is empty has no line, but the Decisions it asked for do. A form with
+    several correct values is followed by a line naming them all. An Undetermined Derivation has no
+    lines. Duden citations stay out: they are in to_json.
+    """
+    if d.undetermined:
+        return []
+    german = _German(doc)
     lines = []
-    for x in d.walk():
-        if x.undetermined:
-            lines.append(f"{label(x.question, doc, hidden)} cannot be decided: {x.undetermined.reason}")
-        elif x.subrule.template:
-            params = {k: _text(v, doc, hidden) for k, v in x.params.items()}
-            lines.append(x.subrule.template.format(value=_chosen_text(x, doc, hidden), **params))
+    for x in _reasoning_order(d):
+        if template := _template(x, doc):
+            lines.append(german.format(template, value=x.chosen, **x.params))
+        if is_form_question(x.question) and len(x.chosen) > 1:
+            alle = "Beide" if len(x.chosen) == 2 else "Alle"
+            lines.append(f"{alle} Formen sind richtig: {_und([f'„{v}“' for v in x.chosen])}.")
     return lines
 
 

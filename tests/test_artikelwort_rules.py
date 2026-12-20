@@ -90,7 +90,7 @@ def test_artikelwortform_dieser_typ(lemma, kasus, spalte, form):
 
     assert d.chosen == {form: "standard"}
     assert d.subrule.id == "artikelwortform/dieser-typ"
-    assert d.params == {"stamm": lemma[:-2], "endung": "-" + form[len(lemma) - 2:], "kasus": kasus, "spalte": spalte}
+    assert d.params == {"stamm": lemma[:-2], "endung": form[len(lemma) - 2:], "kasus": kasus, "spalte": spalte}
 
 
 # ↑441
@@ -115,8 +115,7 @@ def test_artikelwortform_ein_typ(lemma, kasus, spalte, form):
     assert d.chosen == {form: "standard"}
     assert d.subrule.id == "artikelwortform/ein-typ"
     endung = form[len(lemma):]
-    assert d.params == {"lemma": lemma, "endung": f"-{endung}" if endung else "no ending", "kasus": kasus,
-                        "spalte": spalte}  # fmt: skip
+    assert d.params == {"lemma": lemma, "endung": endung, "kasus": kasus, "spalte": spalte}
 
 
 def test_the_ein_type_forms_are_built_on_the_lemma_in_lower_case():
@@ -180,24 +179,25 @@ def test_hat_endung_out_of_scope_is_undetermined(lemma):
 # --- Explanations ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("lemma, word, q, kasus, spalte, line", [
-    ("mancher", "manche", Artikelwortform, "Nominativ", "Plural",
-     "manche = manch + -e for the Nominativ Plural (dieser type)"),
+@pytest.mark.parametrize("lemma, word, q, kasus, spalte, lines", [
+    ("der", "dem", Artikelwortform, "Dativ", "Neutrum", ["Also: „dem“ = bestimmter Artikel, Dativ Singular neutral."]),
+    ("mancher", "manche", Artikelwortform, "Nominativ", "Plural", ["Also: „manche“ = „manch-“ + „-e“ (Nominativ Plural)."]),
     ("ein", "ein", Artikelwortform, "Akkusativ", "Neutrum",
-     "ein = ein + no ending for the Akkusativ Neutrum (ein type)"),
+     ["Also: „ein“ = „ein“ ohne Endung (Akkusativ Singular neutral)."]),
     ("mein", "meines", Artikelwortform, "Genitiv", "Maskulinum",
-     "meines = mein + -es for the Genitiv Maskulinum (ein type)"),
-    ("ein", "ein", Artikelwortform, "Dativ", "Plural", "no form: the indefinite article ein has no Plural"),
-    ("der", "dem", HatEndung, "Dativ", "Neutrum", "yes: der always has an ending"),
-    ("ein", "ein", HatEndung, "Akkusativ", "Neutrum", "no: ein has no ending in the Akkusativ Neutrum"),
-    ("kein", "keinem", HatEndung, "Dativ", "Neutrum", "yes: kein has an ending in the Dativ Neutrum"),
+     ["Also: „meines“ = „mein“ + „-es“ (Genitiv Singular maskulin)."]),
+    ("ein", "ein", Artikelwortform, "Dativ", "Plural", ["„ein“ hat keinen Plural. Also: Hier steht kein Artikelwort."]),
+    # HatEndung has no line: the line for stark or schwach says whether the Artikelwort has an ending.
+    ("der", "dem", HatEndung, "Dativ", "Neutrum", []),
+    ("ein", "ein", HatEndung, "Akkusativ", "Neutrum", []),
+    ("kein", "keinem", HatEndung, "Dativ", "Neutrum", []),
 ])  # fmt: skip
-def test_the_explanation_of_each_subrule(lemma, word, q, kasus, spalte, line):
+def test_the_explanation_of_each_subrule(lemma, word, q, kasus, spalte, lines):
     doc = mit(lemma, word)
 
     d = Context(doc, LEXICON, forced=forced_cell(NOUN, kasus, spalte)).derive(q(ART))
 
-    assert prose(d, doc)[0] == line
+    assert prose(d, doc) == lines
 
 
 # --- Real parses -------------------------------------------------------------------------------

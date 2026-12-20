@@ -2,7 +2,8 @@
 import pytest
 from helpers import make_doc
 
-from declension_analyzer.derivation import Context
+from declension_analyzer.derivation import Context, WordRef
+from declension_analyzer.explain import prose
 from declension_analyzer.lexicon import default_lexicon
 from declension_analyzer.rules import Genus, Kasus, Numerus
 
@@ -86,7 +87,7 @@ def test_kasus_funktion(dep, funktion, expected):
 
     assert d.chosen == {expected: "standard"}
     assert d.subrule.id == "kasus/funktion"
-    assert d.params["funktion"] == funktion
+    assert d.params == {"funktion": funktion, "nomen": WordRef(3)}  # the noun, for the prose
     assert [p.source.value for p in d.premises] == ["parse-relation"]
 
 
@@ -192,3 +193,31 @@ def test_genus_undetermined_when_the_lexicon_lacks_it():
     assert d.chosen is None
     assert d.undetermined.kind == "lexicon"
     assert d.undetermined.reason == "the Lexicon has no Genus for Kind"
+
+
+# --- Explanations ------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("rows, q, lines", [
+    (MIT_DEM_KIND, Kasus(2), ["Nach „mit“ steht der Dativ."]),
+    (IN_DER_STADT, Kasus(2), ["Nach „in“ steht der Dativ bei einem Ort („wo?“) und der Akkusativ bei einer "
+                              "Richtung („wohin?“). Hier: Dativ."]),
+    (gebe_dem_kind("sb", "Nom"), Kasus(3), ["„Kind“ ist das Subjekt („wer?“). Das Subjekt steht im Nominativ."]),
+    (gebe_dem_kind("oa", "Acc"), Kasus(3),
+     ["„Kind“ ist das Akkusativobjekt („wen oder was?“). Das Akkusativobjekt steht im Akkusativ."]),
+    (gebe_dem_kind("da", "Dat"), Kasus(3), ["„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ."]),
+    (gebe_dem_kind("og", "Gen"), Kasus(3),
+     ["„Kind“ ist das Genitivobjekt („wessen?“). Das Genitivobjekt steht im Genitiv."]),
+    (gebe_dem_kind("ag", "Gen"), Kasus(3), ["„Kind“ ergänzt ein anderes Nomen („wessen?“). Dann steht der Genitiv."]),
+    (gebe_dem_kind("pd", "Nom"), Kasus(3),
+     ["„Kind“ steht nach „sein“, „werden“ oder „bleiben“. Dann steht der Nominativ."]),
+    # A fact read from the parse gives no reason, so it has no line: the form's line names the Cell.
+    (ARBEITET_DEN_GANZEN_TAG, Kasus(4), []),
+    (ARBEITET_DEN_GANZEN_TAG, Numerus(4), []),
+    (MIT_DEM_KIND, Genus(2), ["„Kind“ ist neutral („das Kind“)."]),
+    (DIE_KINDER_SPIELEN, Genus(1), ["Im Plural gibt es keinen Unterschied zwischen maskulin, feminin und neutral."]),
+])  # fmt: skip
+def test_the_explanation_of_each_subrule(rows, q, lines):
+    doc = make_doc(rows)
+
+    assert prose(Context(doc, LEXICON).derive(q), doc) == lines

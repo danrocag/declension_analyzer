@@ -22,18 +22,14 @@ def _no_subrule(ctx, art):
     ctx.undetermined(UndeterminedKind.RULE, f"no Subrule for the Artikelwort {lemma} yet")
 
 
-def _endung(endung: str) -> str:
-    """An ending as the prose shows it: -en, or no ending."""
-    return f"-{endung}" if endung else "no ending"
-
-
-ARTIKELWORTFORM_DER = Subrule("artikelwortform/der", "↑384", "{value} = the definite article in the {kasus} {spalte}")
+ARTIKELWORTFORM_DER = Subrule("artikelwortform/der", "↑384",
+                              "Also: {value:zitat} = bestimmter Artikel, {kasus} {spalte:spalte}.")  # fmt: skip
 ARTIKELWORTFORM_DIESER = Subrule("artikelwortform/dieser-typ", "↑355",
-                                 "{value} = {stamm} + {endung} for the {kasus} {spalte} (dieser type)")  # fmt: skip
+                                 "Also: {value:zitat} = {stamm:stamm} + {endung:endung} ({kasus} {spalte:spalte}).")  # fmt: skip
 ARTIKELWORTFORM_EIN_OHNE_PLURAL = Subrule("artikelwortform/ein-ohne-plural", "↑441",
-                                          "{value}: the indefinite article ein has no Plural")  # fmt: skip
+                                          "„ein“ hat keinen Plural. Also: Hier steht kein Artikelwort.")  # fmt: skip
 ARTIKELWORTFORM_EIN = Subrule("artikelwortform/ein-typ", "↑355, ↑447",
-                              "{value} = {lemma} + {endung} for the {kasus} {spalte} (ein type)")  # fmt: skip
+                              "Also: {value:zitat} = {lemma:zitat} {endung:angehaengt} ({kasus} {spalte:spalte}).")  # fmt: skip
 
 
 @rule(Artikelwortform)
@@ -52,20 +48,19 @@ def artikelwortform(q, ctx):
         cell = cell_of(ctx, noun)
         endung = DIESER_ENDUNGEN[cell.kasus, cell.spalte]
         return ctx.decide(stamm + endung, ARTIKELWORTFORM_DIESER,
-                          stamm=stamm, endung=_endung(endung), kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
+                          stamm=stamm, endung=endung, kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
     if lemma == EIN and ctx.ask(Numerus(noun)) == PLURAL:
         return ctx.decide({}, ARTIKELWORTFORM_EIN_OHNE_PLURAL)
     cell = cell_of(ctx, noun)
     endung = EIN_ENDUNGEN[cell.kasus, cell.spalte]
     ctx.decide(lemma + endung, ARTIKELWORTFORM_EIN,
-               lemma=lemma, endung=_endung(endung), kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
+               lemma=lemma, endung=endung, kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
 
 
-HAT_ENDUNG_D_UND_DIESER = Subrule("hat-endung/d-und-dieser-typ", "↑355", "{value}: {lemma} always has an ending")
-HAT_ENDUNG_EIN_ENDUNGSLOS = Subrule("hat-endung/ein-typ-endungslos", "↑355, ↑448",
-                                    "{value}: {lemma} has no ending in the {kasus} {spalte}")  # fmt: skip
-HAT_ENDUNG_EIN = Subrule("hat-endung/ein-typ", "↑355, ↑448",
-                         "{value}: {lemma} has an ending in the {kasus} {spalte}")  # fmt: skip
+#: No lines: the line for stark or schwach says whether the Artikelwort has an ending.
+HAT_ENDUNG_D_UND_DIESER = Subrule("hat-endung/d-und-dieser-typ", "↑355", "")
+HAT_ENDUNG_EIN_ENDUNGSLOS = Subrule("hat-endung/ein-typ-endungslos", "↑355, ↑448", "")
+HAT_ENDUNG_EIN = Subrule("hat-endung/ein-typ", "↑355, ↑448", "")
 
 
 @rule(HatEndung)

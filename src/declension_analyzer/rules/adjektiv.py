@@ -15,17 +15,19 @@ VOKALE = frozenset("aeiouäöüy")
 #: The diphthongs after which the stem -er is mostly shortened (teuer, sauer, ungeheuer; ↑494).
 DIPHTHONGE = ("au", "äu", "eu", "ai", "ei")
 
+# The lines explain the Hauptmerkmalträger without naming it: the ending that shows the Fall comes once.
 ADJEKTIVFLEXION_SCHWANKUNG = Subrule("adjektivflexion/schwankung", "↑1526",
-                                     "{value}: after {art} in the {numerus}, both are standard")  # fmt: skip
+                                     "Nach {art:zitat} im {numerus} sind die starke und die schwache Endung "
+                                     "richtig.")  # fmt: skip
 ADJEKTIVFLEXION_OHNE_ARTIKELWORT = Subrule("adjektivflexion/ohne-artikelwort", "↑1518",
-                                           "{value}: no Artikelwort precedes it, so it carries the ending "
-                                           "(Hauptmerkmalträger)")  # fmt: skip
+                                           "Vor dem Adjektiv steht kein Artikelwort. Darum zeigt das Adjektiv den "
+                                           "Fall selbst: starke Endung.")  # fmt: skip
 ADJEKTIVFLEXION_MIT_ENDUNG = Subrule("adjektivflexion/artikelwort-mit-endung", "↑1518",
-                                     "{value}: {art} before it already carries the ending "
-                                     "(Hauptmerkmalträger)")  # fmt: skip
+                                     "{art:zitat} hat schon eine Endung, die den Fall zeigt. Darum bekommt das "
+                                     "Adjektiv nur die schwache Endung.")  # fmt: skip
 ADJEKTIVFLEXION_OHNE_ENDUNG = Subrule("adjektivflexion/artikelwort-ohne-endung", "↑1521",
-                                      "{value}: {art} before it has no ending, so the adjective carries it "
-                                      "(Hauptmerkmalträger)")  # fmt: skip
+                                      "{art:zitat} hat im {kasus} {spalte:spalte} keine Endung. Darum zeigt das "
+                                      "Adjektiv den Fall selbst: starke Endung.")  # fmt: skip
 
 
 @rule(Adjektivflexion)
@@ -34,22 +36,25 @@ def adjektivflexion(q, ctx):
     art = ctx.fact(parse.artikelwort_before(adj))
     if art is None:
         return ctx.decide(STARK, ADJEKTIVFLEXION_OHNE_ARTIKELWORT)
-    numerus = ctx.ask(Numerus(ctx.fact(parse.head_noun(adj)).i))
+    noun = ctx.fact(parse.head_noun(adj)).i
+    numerus = ctx.ask(Numerus(noun))
     if ctx.fact(ctx.lexicon.schwankung_after(ctx.doc[art.i], numerus)):
         return ctx.decide(dict.fromkeys(FLEXIONEN, "standard"), ADJEKTIVFLEXION_SCHWANKUNG,
                           art=art, numerus=numerus)  # fmt: skip
     if ctx.ask(HatEndung(art.i)):
         return ctx.decide(SCHWACH, ADJEKTIVFLEXION_MIT_ENDUNG, art=art)
-    ctx.decide(STARK, ADJEKTIVFLEXION_OHNE_ENDUNG, art=art)
+    cell = cell_of(ctx, noun)  # already asked by HatEndung; the prose names the Cell without an ending
+    ctx.decide(STARK, ADJEKTIVFLEXION_OHNE_ENDUNG, art=art, kasus=cell.kasus, spalte=cell.spalte)
 
 
-ADJEKTIVSTAMM_HOCH = Subrule("adjektivstamm/hoch", "↑495", "{value}: {lemma} becomes hoh- before an ending")
-ADJEKTIVSTAMM_EL = Subrule("adjektivstamm/el-tilgung", "↑494", "{value}: {lemma} drops the e of -el before an ending")
+ADJEKTIVSTAMM_HOCH = Subrule("adjektivstamm/hoch", "↑495", "{lemma:zitat} wird vor einer Endung zu {value:stamm}.")
+ADJEKTIVSTAMM_EL = Subrule("adjektivstamm/el-tilgung", "↑494",
+                           "{lemma:zitat} verliert vor einer Endung das „e“: {value:stamm}.")  # fmt: skip
 ADJEKTIVSTAMM_ER_NACH_DIPHTHONG = Subrule("adjektivstamm/er-nach-diphthong", "↑494",
-                                          "{value}: after a diphthong, {lemma} may drop the e of -er "
-                                          "before an ending")  # fmt: skip
+                                          "{lemma:zitat} kann vor einer Endung das „e“ verlieren: "
+                                          "{value:stamm}.")  # fmt: skip
 ADJEKTIVSTAMM_STAMM_E = Subrule("adjektivstamm/stamm-e", "↑487",
-                                "{value}: the final e of {lemma} merges with the ending")  # fmt: skip
+                                "Das „e“ am Ende von {lemma:zitat} verschmilzt mit der Endung: {value:stamm}.")  # fmt: skip
 #: An empty template: the form's own line already shows the stem.
 ADJEKTIVSTAMM_UNVERAENDERT = Subrule("adjektivstamm/unveraendert", "↑493", "")
 
@@ -76,9 +81,10 @@ def adjektivstamm(q, ctx):
 
 
 ADJEKTIVFORM_UNVERAENDERLICH = Subrule("adjektivform/unveraenderlich", "↑466–467",
-                                       "{value} = {lemma}, which never inflects")  # fmt: skip
+                                       "{lemma:zitat} wird nie dekliniert. Also: {value:zitat}.")  # fmt: skip
 ADJEKTIVFORM_ENDUNG = Subrule("adjektivform/endung", "↑489, ↑490",
-                              "{value} = {stamm} + {endung} for the {kasus} {spalte}")  # fmt: skip
+                              "Also: {value:zitat} = {stamm:zitat} + {endung:endung} ({flexion:flexion} Endung, "
+                              "{kasus} {spalte:spalte}).")  # fmt: skip
 
 
 @rule(Adjektivform)
@@ -92,9 +98,8 @@ def adjektivform(q, ctx):
     flexionen = ctx.ask_all(Adjektivflexion(q.tok))
     endungen = {flexion: ADJEKTIV_ENDUNGEN[flexion][cell.kasus, cell.spalte] for flexion in flexionen}
     forms = {stamm + endung: "standard" for stamm in staemme for endung in endungen.values()}
-    ctx.decide(forms, ADJEKTIVFORM_ENDUNG, stamm=" / ".join(staemme),
-               endung=" / ".join(f"{flexion} -{endung}" for flexion, endung in endungen.items()),
-               kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
+    ctx.decide(forms, ADJEKTIVFORM_ENDUNG, stamm=tuple(staemme), flexion=tuple(endungen),
+               endung=tuple(endungen.values()), kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
 
 
 def _unbetontes_el(lemma: str) -> bool:

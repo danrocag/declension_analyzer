@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import Enum, StrEnum
-from typing import Any, Callable, Iterator
+from typing import Any, Callable, Iterator, Mapping
 
 
 class Source(Enum):
@@ -53,7 +53,10 @@ class Question:
 class Subrule:
     id: str  # also a topic tag, e.g. "kasus/funktion"
     duden: str  # the Duden citation, e.g. "↑199"
-    template: str  # filled with {value} and the Decision's params; empty: left out of the prose
+    #: The German line, filled with {value} and the Decision's params (see explain.py); empty: no line.
+    #: A mapping holds one line per value of the param named by.
+    template: str | Mapping[str, str]
+    by: str = ""
 
 
 class UndeterminedKind(StrEnum):
@@ -125,7 +128,7 @@ def rule(question_type: type[Question]):
     return register
 
 
-FORCED = Subrule("forced", "", "{value}: forced, for a Candidate form")
+FORCED = Subrule("forced", "", "")  # only in the Derivations of Candidate forms, which are never told
 
 
 def label(q: Question, doc, hidden: frozenset[int] = frozenset()) -> str:

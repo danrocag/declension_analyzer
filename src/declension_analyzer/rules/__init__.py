@@ -8,11 +8,13 @@ Rules follow one convention (ADR 0001). A Rule asks for sub-answers with ctx.ask
 ctx.fact, through the query module `parse` or the Lexicon. It never reads a token's morph, dep, lemma
 or head itself, and it never calls another Rule.
 
-Subrule templates are one short clause in English with the doc's German terms, and no Duden citation.
-A form Question's template reads "{value} = how the form is built"
-("{value} = the definite article in the {kasus} {spalte}"). Any other Question's reads
-"{value}: why" ("{value}: the phrase is the {funktion}"). A template may be empty: its Decision is
-then left out of the prose, but the Decisions it asked for are not.
+Subrule templates are German feedback for a B1–B2 learner, one or two sentences with no Duden
+citation; the spec's "Explanations" lists them all. A template gives a grammatical reason
+("Nach {praeposition:zitat} steht der {value}."), or, for a form Question, the form, starting
+"Also:". It never names the parser or the Lexicon, and it explains a Duden term rather than naming it.
+Words being talked about stand in „…“, through the format specs of explain.py. A Decision with no
+reason to give (a fact read from the parse) has an empty template: it has no line, but the Decisions
+it asked for do.
 """
 from declension_analyzer.derivation import Question
 
