@@ -39,8 +39,8 @@ def test_sentence_regenerates_the_definite_article(capsys):
 def test_sentence_leaves_words_without_a_rule_undetermined(capsys):
     words = run_sentence(capsys, "Ich gebe dem kleinen Kind ein rotes Buch.")
 
-    others = {observed: w for observed, w in words.items() if observed != "dem"}
-    assert list(others) == ["Ich", "kleinen", "Kind", "ein", "rotes", "Buch"]
+    others = {observed: w for observed, w in words.items() if observed not in ("dem", "ein")}
+    assert list(others) == ["Ich", "kleinen", "Kind", "rotes", "Buch"]
     assert {w["derivation"]["undetermined"]["kind"] for w in others.values()} == {"rule"}
     assert {w["regenerated"] for w in others.values()} == {False}
 

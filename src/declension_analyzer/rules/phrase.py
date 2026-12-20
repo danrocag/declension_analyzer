@@ -79,11 +79,3 @@ def genus(q, ctx):
     if lexikon_genus := ctx.fact(ctx.lexicon.genus(noun)):
         return ctx.decide(lexikon_genus, GENUS_LEXIKON, lemma=lemma)
     ctx.undetermined(UndeterminedKind.LEXICON, f"the Lexicon has no Genus for {lemma}")
-
-
-def zelle(ctx, noun: int) -> tuple[str, str]:
-    """The cell of the phrase headed by noun: (Kasus, Spalte), where the Spalte is its Genus or "Plural"."""
-    kasus = ctx.ask(Kasus(noun))
-    if ctx.ask(Numerus(noun)) == PLURAL:
-        return kasus, PLURAL
-    return kasus, ctx.ask(Genus(noun))

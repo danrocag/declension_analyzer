@@ -1,7 +1,8 @@
-"""The Questions of this slice, and the form Question for each role.
+"""The Questions of this slice.
 
 Each Question's Rule lives in a submodule: phrase.py (Kasus, Numerus, Genus), artikelwort.py,
-adjektiv.py, substantiv.py. A Question without a Rule yet is Undetermined (rule).
+adjektiv.py, substantiv.py. A Question without a Rule yet is Undetermined (rule). paradigm.py gives
+each kind of declined word its form Question and its Cells, and reads a word's Cell for its Rule.
 
 Rules follow one convention (ADR 0001). A Rule asks for sub-answers with ctx.ask and reads facts with
 ctx.fact, through the query module `parse` or the Lexicon. It never reads a token's morph, dep, lemma
@@ -13,7 +14,6 @@ A form Question's template reads "{value} = how the form is built"
 "{value}: why" ("{value}: the phrase is the {funktion}"). A template may be empty: its Decision is
 then left out of the prose, but the Decisions it asked for are not.
 """
-from declension_analyzer import parse
 from declension_analyzer.derivation import Question
 
 # --- About a phrase, asked of its head noun ----------------------------------------------------
@@ -73,19 +73,6 @@ class Eigennamenform(Question):
 class Pronomenform(Question):
     """The forms of the pronoun tok."""
 
-
-QUESTION_FOR_ROLE = {
-    parse.ARTIKELWORT: Artikelwortform,
-    parse.ADJEKTIV: Adjektivform,
-    parse.SUBSTANTIV: Substantivform,
-    parse.EIGENNAME: Eigennamenform,
-    parse.PRONOMEN: Pronomenform,
-}
-
-
-def is_form_question(q: Question) -> bool:
-    """Whether q asks for a word's forms. The forms of a Blank are what the learner has to find."""
-    return type(q) in QUESTION_FOR_ROLE.values()
 
 # Importing the submodules registers their Rules.
 from declension_analyzer.rules import artikelwort, phrase  # noqa: E402, F401

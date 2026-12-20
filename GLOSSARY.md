@@ -12,6 +12,14 @@ _Avoid_: inflected word (also covers verbs)
 The form a declined word has in the sentence being analysed.
 _Avoid_: actual form, given form
 
+**Cell**:
+One combination of Kasus, Numerus and Genus in a declined word's Paradigm, as `docs/german-declension.md` uses the word. A noun's Cells differ only in Kasus and Numerus, because its Genus is fixed. stark and schwach are not part of a Cell: an adjective has a form of each in every Cell.
+_Avoid_: Zelle, slot
+
+**Paradigm**:
+The Cells a declined word can stand in, and its forms in each.
+_Avoid_: table (an ending table belongs to a declension type, not to one word)
+
 ## Explaining a form
 
 **Question**:
@@ -63,7 +71,7 @@ _Avoid_: quality, appropriateness
 The status of a form in its context: *standard* (correct), *marked* (colloquial, regional, dated or not generally accepted; accepted with a note) or *wrong*.
 
 **Candidate form**:
-A form in the list the learner chooses from for a Blank: any form the Rules give for the word, in any cell, with the word's own form hidden. Each is either correct or a Distractor.
+A form in the list the learner chooses from for a Blank: any form the Rules give for the word, in any Cell, with the word's own form hidden. Each is either correct or a Distractor.
 _Avoid_: option, answer
 
 **Distractor**:

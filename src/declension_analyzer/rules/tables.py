@@ -14,11 +14,17 @@ SPALTEN = GENERA + (PLURAL,)
 STARK = "stark"
 SCHWACH = "schwach"
 FLEXIONEN = (STARK, SCHWACH)
+#: The zero ending, written "–" in the tables below, as in the doc.
+KEINE_ENDUNG = ""
 
 
 def _table(rows: dict[str, str]) -> dict[tuple[str, str], str]:
-    """Rows of four entries, in the order Maskulinum, Femininum, Neutrum, Plural."""
-    return {(kasus, spalte): entry for kasus, row in rows.items() for spalte, entry in zip(SPALTEN, row.split())}
+    """Rows of four entries, in the order Maskulinum, Femininum, Neutrum, Plural. "–" is the zero ending."""
+    return {
+        (kasus, spalte): KEINE_ENDUNG if entry == "–" else entry
+        for kasus, row in rows.items()
+        for spalte, entry in zip(SPALTEN, row.split())
+    }
 
 
 #: The definite article (↑384).
@@ -28,4 +34,24 @@ DER = _table({
     "Akkusativ": "den   die   das   die",
     "Dativ":     "dem   der   dem   den",
     "Genitiv":   "des   der   des   der",
+})  # fmt: skip
+
+
+#: The endings of the dieser type (↑355, ↑379), added to the stem: the lemma without -er (dies-, manch-).
+DIESER_ENDUNGEN = _table({
+    #             Mask  Fem   Neutr Plural
+    "Nominativ": "er    e     es    e",
+    "Akkusativ": "en    e     es    e",
+    "Dativ":     "em    er    em    en",
+    "Genitiv":   "es    er    es    er",
+})  # fmt: skip
+
+#: The endings of the ein type (↑355, ↑369, ↑448), added to the lemma (ein-, kein-, mein-): the dieser
+#: endings, but none in the Nominativ Singular Maskulinum and the Nominativ/Akkusativ Singular Neutrum.
+EIN_ENDUNGEN = _table({
+    #             Mask  Fem   Neutr Plural
+    "Nominativ": "–     e     –     e",
+    "Akkusativ": "en    e     –     e",
+    "Dativ":     "em    er    em    en",
+    "Genitiv":   "es    er    es    er",
 })  # fmt: skip

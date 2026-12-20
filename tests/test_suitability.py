@@ -1,14 +1,17 @@
 """Suitability and Candidate forms (steps 3–6), with the der Rules and toy Rules on hand-built parses."""
+from dataclasses import replace
+
 import pytest
 from helpers import make_doc
 
 from declension_analyzer import parse
+from declension_analyzer.analysis import analyze, check_blanks
 from declension_analyzer.derivation import Question, Subrule, WordRef, rule
 from declension_analyzer.lexicon import default_lexicon
-from declension_analyzer.pipeline import analyze, blanks_json, check_blanks
-from declension_analyzer.rules import QUESTION_FOR_ROLE, Kasus, Numerus
+from declension_analyzer.pipeline import blanks_json
+from declension_analyzer.rules import Kasus, Numerus
+from declension_analyzer.rules.paradigm import PARADIGMS
 from declension_analyzer.rules.tables import PLURAL
-from declension_analyzer.suitability import cells
 
 LEXICON = default_lexicon()
 
@@ -108,28 +111,6 @@ def test_a_mismatch_is_an_abstention():
     ]
 
 
-def test_the_cells_of_each_role():
-    artikelwort, adjektiv, substantiv = (cells(role) for role in (parse.ARTIKELWORT, parse.ADJEKTIV, parse.SUBSTANTIV))
-
-    assert [str(c) for c in artikelwort[:5]] == [
-        "Nominativ Singular Maskulinum",
-        "Nominativ Singular Femininum",
-        "Nominativ Singular Neutrum",
-        "Nominativ Plural",
-        "Akkusativ Singular Maskulinum",
-    ]
-    assert len(artikelwort) == 16
-    assert [str(c) for c in adjektiv[:3]] == [
-        "Nominativ Singular Maskulinum stark",
-        "Nominativ Singular Maskulinum schwach",
-        "Nominativ Singular Femininum stark",
-    ]
-    assert len(adjektiv) == 32
-    assert [str(c) for c in substantiv[:3]] == ["Nominativ Singular", "Nominativ Plural", "Akkusativ Singular"]
-    assert len(substantiv) == 8
-    assert cells(parse.PRONOMEN) == cells(parse.EIGENNAME) == []
-
-
 # --- Toy Rules ---------------------------------------------------------------------------------
 
 TOY = Subrule("toy/form", "", "{value}")
@@ -169,8 +150,13 @@ def toy_noun(q, ctx):
     ctx.decide(lemma + "er" if ctx.ask(Numerus(q.tok)) == PLURAL else lemma, TOY)
 
 
+def swap_form_question(monkeypatch, role, question):
+    """Give the Paradigm of role another form Question, for this test only."""
+    monkeypatch.setitem(PARADIGMS, role, replace(PARADIGMS[role], question=question))
+
+
 def test_a_word_with_no_other_candidate_form_is_an_abstention(monkeypatch):
-    monkeypatch.setitem(QUESTION_FOR_ROLE, parse.ARTIKELWORT, ToyInvariable)
+    swap_form_question(monkeypatch, parse.ARTIKELWORT, ToyInvariable)
 
     blank = word(MIT_DEM_KIND, DEM).blank
 
@@ -179,7 +165,7 @@ def test_a_word_with_no_other_candidate_form_is_an_abstention(monkeypatch):
 
 
 def test_cells_without_form_are_recorded_with_their_kind(monkeypatch):
-    monkeypatch.setitem(QUESTION_FOR_ROLE, parse.ARTIKELWORT, ToyWithGaps)
+    swap_form_question(monkeypatch, parse.ARTIKELWORT, ToyWithGaps)
 
     blank = word(MIT_DEM_KIND, DEM).blank
 
@@ -201,7 +187,7 @@ def test_cells_without_form_are_recorded_with_their_kind(monkeypatch):
 
 @pytest.fixture
 def toy_noun_rule(monkeypatch):
-    monkeypatch.setitem(QUESTION_FOR_ROLE, parse.SUBSTANTIV, ToyNoun)
+    swap_form_question(monkeypatch, parse.SUBSTANTIV, ToyNoun)
 
 
 def test_a_hidden_noun_takes_its_numerus_from_the_artikelwort(toy_noun_rule):

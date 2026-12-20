@@ -1,8 +1,8 @@
 """Step 2, the clause rule: a mismatch counts against its clause. Hand-built with the real parser's labels."""
 from helpers import make_doc
 
+from declension_analyzer.analysis import analyze
 from declension_analyzer.lexicon import default_lexicon
-from declension_analyzer.pipeline import analyze
 
 LEXICON = default_lexicon()
 NOM_FEM = "Case=Nom|Gender=Fem|Number=Sing"

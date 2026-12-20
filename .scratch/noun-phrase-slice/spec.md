@@ -125,21 +125,27 @@ An observed form at the start of a sentence matches a regenerated form in lower 
 
 ### Lexicon (`lexicon/`)
 
-The Lexicon is an interface. Its methods take the token, for provenance, and return a `LEXICON` Premise or `None`. `StackedLexicon(*sources)` asks its sources in order, so a better source (a Wiktionary lexicon, say) can be put in front later without changing any Rule. Each Premise names the source that answered.
+`Lexicon(*sources)` is concrete. Rules ask it through typed methods, one per fact (table below). Each method takes the tokens the fact is about, for provenance, and returns a `LEXICON` Premise or `None`.
 
-| Method | Doc lists (`lexicon/data/doc_lists.toml`) | spaCy |
-|---|---|---|
-| `genus(noun)` | — | Gender of the noun |
-| `plural(noun)` | — (no plurals in this slice) | — |
-| `weak_masculine(noun)` | the weak masculines named in ↑329–332 (closed list: not listed → `False`) | — |
-| `mixed_noun(noun)` | *Name, Glaube, Buchstabe, Herz …* (↑337–340) | — |
-| `artikelwort_type(art)` | `der`, `dieser` type, `ein` type (lists in Scope) | — |
-| `preposition_case(prep)` | fixed-case prepositions → Kasus (*mit, aus, bei, nach, seit, von, zu, gegenüber* → Dativ; *durch, für, gegen, ohne, um* → Akkusativ; *wegen, während, trotz, statt, anstatt, innerhalb, außerhalb* → Genitiv); Wechselpräpositionen (*in, an, auf, über, unter, vor, hinter, neben, zwischen*) → `wechsel` | — |
-| `fixed_phrase_dativ_e(prep, noun)` | *zu/nach Hause, bei Tage, zu Felde, im Grunde …* (↑317) | — |
-| `invariable_adjective(adj)` | *lila, rosa, orange, prima …*, *-er* place-name derivatives (↑466–467) | — |
-| `schwankung_after(art, numerus)` | the ↑1526 table; in this slice *mancher* in the Plural | — |
+- **Sources.** A source is the seam to one body of data. It has one method, `answer(fact, *args)`, called with the typed method's own arguments. It returns `(value, provenance)`, or `None` when it is silent. The Lexicon asks its sources in order and the first that answers decides, so a better source (a Wiktionary lexicon, say) can be put in front later without changing any Rule. `default_lexicon()` asks the doc lists (`DocListsSource`) first, then spaCy (`SpacySource`).
+- **Premises.** The Lexicon builds every Premise from a source's answer:
+  - its name is `fact(args) [provenance]`, each token argument written as its lemma and any other argument as text, joined by spaces: `artikelwort_type(der) [doc lists, ↑384]`, `genus(Kind) [spaCy]`, `fixed_phrase_dativ_e(zu Haus) [doc lists, ↑317]`, `schwankung_after(mancher Plural) [doc lists, ↑1526]`;
+  - it rests on the last token among the arguments: the noun for `fixed_phrase_dativ_e(prep, noun)`, the Artikelwort for `schwankung_after(art, numerus)`.
+- **Closed lists.** Five facts are closed lists in the doc. Only when **every** source is silent on a closed fact does the Lexicon answer `False`, recorded as a Premise that names the list: `weak_masculine(Präsident) [not in the doc lists, ↑329–332]`. A source stacked after the doc lists can therefore still answer. When no source knows an open fact, the Lexicon returns `None`.
+- **The doc lists** (`lexicon/data/doc_lists.toml`) hold one table per fact. An entry's key is built from the fact's arguments: each token argument as its lower-cased lemma, any other argument as text, joined by spaces (`"mit"`, `"zu haus"`, `"mancher Plural"`). A missing table or key leaves the source silent, so adding a fact needs only a table, no code. Each entry carries its ↑ citation; the provenance is `doc lists, ↑…`. A closed fact's table lists only the words that have the fact.
+- **spaCy** answers `genus` only, from the parser's Gender on the noun. Its provenance is `spaCy`.
 
-Each entry in the TOML file carries its ↑ citation.
+| Fact | Closed list | Doc lists | spaCy |
+|---|---|---|---|
+| `genus(noun)` | — | — | Gender of the noun |
+| `plural(noun)` | — | — (no plurals in this slice) | — |
+| `weak_masculine(noun)` | ↑329–332 | the weak masculines named in ↑329–332 | — |
+| `mixed_noun(noun)` | ↑337–340 | *Name, Glaube, Buchstabe, Herz …* (↑337–340) | — |
+| `artikelwort_type(art)` | — | `der`, `dieser` type, `ein` type (lists in Scope) | — |
+| `preposition_case(prep)` | — | fixed-case prepositions → Kasus (*mit, aus, bei, nach, seit, von, zu, gegenüber* → Dativ; *durch, für, gegen, ohne, um* → Akkusativ; *wegen, während, trotz, statt, anstatt, innerhalb, außerhalb* → Genitiv); Wechselpräpositionen (*in, an, auf, über, unter, vor, hinter, neben, zwischen*) → `wechsel` | — |
+| `fixed_phrase_dativ_e(prep, noun)` | ↑317 | *zu/nach Hause, bei Tage, zu Felde, im Grunde …* (↑317) | — |
+| `invariable_adjective(adj)` | ↑466–467 | *lila, rosa, orange, prima …*, *-er* place-name derivatives (↑466–467) | — |
+| `schwankung_after(art, numerus)` | ↑1526 | the ↑1526 table; in this slice *mancher* in the Plural | — |
 
 ### Questions and their Rules
 
@@ -160,20 +166,30 @@ Each Rule tries its Subrules from the top, and the first one that applies decide
 | **Substantivform**(noun) | I: `substantivform/I` ↑298: the lemma. II: `substantivform/II-genitiv` ↑300; in the Dativ `substantivform/II-dativ-e-feste-wendung` ↑317, then `substantivform/II-dativ-e-optional` ↑317–319 (a declined word precedes and the noun can take *-es*: lemma standard, lemma + *e* marked), else `substantivform/II-ohne-endung` ↑298. IV: `substantivform/IV` ↑328: *-(e)n* except in the Nominativ Singular. V: `substantivform/V-lexikon` ↑341–342: plural from the Lexicon, plus *-n* in the Dativ unless it ends in *-n* or *-s*; otherwise `substantivform/V-aus-dem-satz`: the observed form (fallback; Undetermined (lexicon) when hidden). |
 | **Eigennamenform**, **Pronomenform** | no Rule (Undetermined, rule) |
 
-Helper `zelle(ctx, noun)`: (Kasus, Genus or `Plural`), asked through the Context. Ending tables live in `rules/tables.py`, each with its ↑ citation: *der* forms, *dieser* endings, *ein*-type endings, strong and weak adjective endings. They are the tables in the doc's "The three ending sets side by side".
+Cells and Paradigms live in `rules/paradigm.py`. A Rule reads its word's Cell with `cell_of(ctx, noun)`: a `Cell` of the Kasus, Numerus and Genus of the phrase headed by `noun`, asked through the Context. A Cell that has been read has its Genus in the Singular and none in the Plural. `Cell.spalte` is the Genus in the Singular, or `Plural`. Ending tables live in `rules/tables.py`, keyed by (Kasus, Spalte), each with its ↑ citation: *der* forms, *dieser* endings, *ein*-type endings, strong and weak adjective endings. They are the tables in the doc's "The three ending sets side by side".
 
-### Analysing a sentence (`pipeline.py`, `suitability.py`)
+### Analysing a sentence (`analysis.py`)
+
+`analysis.py` runs steps 1–6 for one sentence behind two calls: `analyze(doc, lexicon)` judges every word with a role as a Blank on its own, and `check_blanks(doc, token_ids, lexicon)` judges the given words as the Blanks of one exercise. Both return one finished, frozen `WordAnalysis` per word, with its `Blank`. `pipeline.py` keeps the article level: `sentence_json`, `blanks_json` and `analyse_article`.
 
 For each sentence that passes the pre-filter:
 
-1. **Full Derivation.** For each token with a role, derive its form Question in one Context with nothing hidden. It is **regenerated** if it is determined and the observed form is among `chosen`. If it is determined and the observed form is not among them, it is a **mismatch**.
+1. **Full Derivation.** For each token with a role, derive its form Question (from its Paradigm, below) in one Context with nothing hidden. It is **regenerated** if it is determined and the observed form is among `chosen`. If it is determined and the observed form is not among them, it is a **mismatch**.
 2. **Clause rule.** A mismatch counts against its whole clause. Find the mismatching word's `clause_of`. Every word whose phrase's Kasus was decided by `kasus/funktion` under that same clause becomes an Abstention, with reason "a word in its clause did not regenerate: X". Phrases whose Kasus comes from the preposition table are unaffected.
 3. **Masked Derivation.** Derive the word's form Question again, in a Context with the word hidden.
-4. **Candidate forms.** Keep the word hidden, force its cell, and collect the forms. Each forced cell uses a fresh Context.
-   - Artikelwörter and adjectives: Kasus × {Maskulinum, Femininum, Neutrum} in the Singular, plus Kasus × Plural (16 cells). Adjectives are additionally forced to stark and to schwach.
-   - Nouns: Kasus × Numerus (8 cells); the noun keeps its Genus.
-   - Collect the distinct forms in that fixed cell order.
-   - A cell without a form is recorded with its reason and kind: `grammar` for `chosen == {}`, otherwise the Undetermined kind.
+4. **Candidate forms.** Keep the word hidden, force each Cell of its Paradigm, and collect the forms. Each forced Cell uses a fresh Context. `rules/paradigm.py` holds one Paradigm per kind of declined word:
+
+   | Kind | Form Question | Cells |
+   |---|---|---|
+   | Artikelwort | `Artikelwortform` | each Kasus × Maskulinum, Femininum, Neutrum, Plural (16) |
+   | Adjektiv | `Adjektivform` | the same 16, each forced stark and then schwach |
+   | Substantiv | `Substantivform` | each Kasus × Singular, Plural (8); the noun keeps its Genus |
+   | Eigenname | `Eigennamenform` | none in this slice |
+   | Pronomen | `Pronomenform` | none in this slice |
+
+   - `paradigm.forcings(word)` gives, per Cell, its label ("Nominativ Singular Maskulinum stark") and the forced answers: `Kasus`, `Numerus` and, where the Cell has one, `Genus` of the word's head noun, plus `Adjektivflexion` of an adjective. These are the Questions `cell_of` asks, and `tests/test_paradigm.py` checks that every forced Question is read wherever a Cell has a form.
+   - Collect the distinct forms in that fixed order: Kasus outermost, then the Spalte, then stark before schwach.
+   - A Cell without a form is recorded with its label, reason and kind: `grammar` for `chosen == {}`, otherwise the Undetermined kind.
 5. **Suitability.** The word can be a Blank if all of the following hold:
    - it is regenerated (step 1) and not hit by the clause rule (step 2);
    - the masked Derivation is determined and contains the observed form;
@@ -247,11 +263,12 @@ The thresholds are module constants. Rejected sentences are counted, not analyse
 ```
 src/declension_analyzer/
   __init__.py
-  cli.py  wikipedia.py  prefilter.py  pipeline.py
-  derivation.py  parse.py  suitability.py  explain.py
-  lexicon/   __init__.py (interface, StackedLexicon)  doc_lists.py  spacy_lexicon.py  data/doc_lists.toml
-  rules/     __init__.py (Questions, QUESTION_FOR_ROLE)  tables.py  phrase.py (Kasus, Numerus, Genus)
-             artikelwort.py  adjektiv.py  substantiv.py
+  cli.py  wikipedia.py  prefilter.py  pipeline.py (the article level)
+  derivation.py  parse.py  analysis.py (steps 1–6)  explain.py
+  lexicon/   __init__.py (Lexicon, closed facts)  doc_lists.py (DocListsSource)  spacy_source.py (SpacySource)
+             data/doc_lists.toml
+  rules/     __init__.py (Questions)  tables.py  phrase.py (Kasus, Numerus, Genus)
+             paradigm.py (Cells, cell_of, Paradigms, forcing)  artikelwort.py  adjektiv.py  substantiv.py
 tests/
 ```
 
@@ -264,6 +281,7 @@ tests/
 
 - `pytest` is a dev dependency. `de_core_news_sm` 3.8.0 is a declared dependency (direct wheel URL in `pyproject.toml`).
 - **Hand-built parses:** a test helper builds a spaCy `Doc` from a compact table (word, lemma, POS, dep, head, morph) on `spacy.blank("de").vocab`, so Rule tests need no model and test the Rule, not the parser.
+- **Lexicon facts in tests:** `tests/helpers.py` has a test source, `DictSource`, that answers from a dict (fact → key → value) keyed like the doc lists, with provenance `stub`.
 - **Core:** tests with toy Questions and Rules cover remembering answers, children, Undetermined spreading upwards, hidden Premises, forced answers, cycles, and one Rule per Question.
 - **Rules:** at least one test per Subrule, taken from the examples in `docs/german-declension.md`. The test name gives the Subrule id, and a comment gives the ↑ citation.
 - **Acceptance:** the examples below, with the real model, in a separate test module that can be deselected (`-m "not model"`).

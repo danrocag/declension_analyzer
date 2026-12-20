@@ -89,7 +89,7 @@ def test_the_derivation_as_json():
 
 
 def test_words_whose_question_has_no_rule_yet_are_undetermined():
-    others = {observed: w for observed, w in words(GEBE).items() if observed != "dem"}
+    others = {observed: w for observed, w in words(GEBE).items() if observed not in ("dem", "ein")}
 
     assert {observed: w["forms"] for observed, w in others.items()} == dict.fromkeys(others)
     assert {w["regenerated"] for w in others.values()} == {False}
@@ -129,9 +129,9 @@ def test_every_word_has_a_blank_section():
         "topics": ["artikelwortform/der", "kasus/funktion", "numerus/aus-parse", "genus/lexikon"],
     }
     ein = words(GEBE)["ein"]["blank"]
-    assert ein["suitable"] is False
-    assert ein["cells_without_form"][0] == {
-        "cell": "Nominativ Singular Maskulinum",
-        "kind": "rule",
-        "reason": "Artikelwortform(___): no Subrule for the Artikelwort ein yet",
-    }
+    assert ein["suitable"] is True
+    assert ein["cells_without_form"] == [
+        {"cell": f"{kasus} Plural", "kind": "grammar",
+         "reason": "the grammar has no form here (artikelwortform/ein-ohne-plural)"}
+        for kasus in ("Nominativ", "Akkusativ", "Dativ", "Genitiv")
+    ]  # fmt: skip

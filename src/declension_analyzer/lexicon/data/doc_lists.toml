@@ -1,5 +1,9 @@
-# The closed lists of docs/german-declension.md, read by DocListsLexicon.
-# One table per Lexicon method, keyed by lemma. Each entry gives its value and its Duden citation (↑).
+# The closed lists of docs/german-declension.md, read by DocListsSource.
+# One table per Lexicon fact. An entry's key is the lower-cased lemma of each token the fact is about,
+# and any other argument as text, joined by spaces: "mit", "zu haus", "mancher Plural".
+# Each entry gives its value and its Duden citation (↑).
+# For the closed facts (weak_masculine, mixed_noun, invariable_adjective, fixed_phrase_dativ_e,
+# schwankung_after), list only the words that have the fact: the Lexicon answers False for the rest.
 
 # The pattern an Artikelwort inflects by: "der", "dieser" or "ein".
 # unser and euer are left out: their e-elision is out of scope (↑355, ↑369).

@@ -1,7 +1,7 @@
 # 10 Acceptance suite
 
 Status: ready-for-agent
-Blocked by: 04, 05, 07, 08
+Blocked by: 04, 05, 07, 08, 11, 12, 13
 
 Spec: [spec.md](../spec.md), section *Acceptance examples*.
 

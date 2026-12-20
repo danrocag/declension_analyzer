@@ -5,7 +5,7 @@ prose     the Derivation as English, one line per Decision; hidden words appear 
 topics    the Subrule ids of a Derivation, so exercises can be picked by topic
 """
 from declension_analyzer.derivation import Decision, Premise, WordRef, label
-from declension_analyzer.rules import is_form_question
+from declension_analyzer.rules.paradigm import is_form_question
 
 BLANK = "___"
 

@@ -3,10 +3,10 @@ import pytest
 import spacy
 from helpers import make_doc
 
+from declension_analyzer.analysis import analyze
 from declension_analyzer.derivation import Context, Question, Subrule, WordRef, rule
 from declension_analyzer.explain import prose, topics
 from declension_analyzer.lexicon import default_lexicon
-from declension_analyzer.pipeline import analyze
 
 LEXICON = default_lexicon()
 
