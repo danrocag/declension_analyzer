@@ -81,5 +81,9 @@ A Candidate form whose Verdict is *wrong*. A *marked* form is never a Distractor
 The Blanks the analyzer chooses for one sentence. In each noun phrase, they are the largest set of suitable words that stays solvable with all of them hidden; on a tie, the noun stays visible. Each Blank is judged with the whole Exercise hidden.
 _Avoid_: quiz, task
 
+**Format version**:
+The integer `format_version` at the top of the article JSON, naming the version of its default shape. It goes up with every change a consumer could notice, and a consumer rejects a version it does not know.
+_Avoid_: schema version, version (alone: could mean the package's)
+
 **Abstention**:
 The analyzer declining to make a word a Blank because its Derivation cannot be trusted. The word may still be explained.

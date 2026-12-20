@@ -272,6 +272,7 @@ The default output is for building exercises: it holds only what an exercise nee
 
 ```json
 {
+  "format_version": 1,
   "title": "…", "origin": "Wikipedia",
   "sentences": [
     ["Ich gebe ",
@@ -292,6 +293,8 @@ The default output is for building exercises: it holds only what an exercise nee
 - `correct` maps the correct forms to their Verdicts; `candidates` are the Candidate forms, the correct ones included; `explanation` and `topics` are those of the masked Derivation with the whole Exercise hidden (see *Explanations*).
 - A sentence without any Blank is not listed. It is counted in `rejected` under `"no Blank"`, next to the pre-filter's reasons.
 - `sentence "<Satz>"` prints the sentence's array alone; a sentence without a Blank prints `["<the whole sentence>"]`.
+- `format_version` is the Format version of this shape, `FORMAT_VERSION` in `pipeline.py`: an integer that only goes up, independent of the package version. A consumer rejects a version it does not know; output without the key predates versioning. Only the article carries it: `sentence`, `--blanks` and every `--debug` shape do not.
+- Any change a consumer could notice bumps `FORMAT_VERSION` in the same commit: a key's name, presence, type or meaning anywhere in the article (Blank objects and `rejected` included), or the values a closed field can take (`role`, the Verdicts in `correct`, the `topics` identifiers). Rewording `explanation` prose and finding different Blanks do not.
 
 **`--debug`** prints the diagnostic shape instead, for every word with a role, suitable or not:
 
@@ -323,7 +326,7 @@ The default output is for building exercises: it holds only what an exercise nee
 }
 ```
 
-Here `explanation` comes from the full Derivation and `blank.explanation` from the masked one. `blank` judges the word as a Blank on its own; `in_exercise` says whether step 7 chose it. `undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them. Sentences without a Blank are listed, and not counted under `"no Blank"`.
+Here `explanation` comes from the full Derivation and `blank.explanation` from the masked one. `blank` judges the word as a Blank on its own; `in_exercise` says whether step 7 chose it. `undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them. Sentences without a Blank are listed, and not counted under `"no Blank"`. The debug shape has no `format_version`, so a consumer of the versioned format rejects it.
 
 ### Sentence pre-filter (`prefilter.py`)
 

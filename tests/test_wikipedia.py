@@ -3,7 +3,7 @@ import pytest
 from helpers import make_doc
 
 from declension_analyzer import wikipedia
-from declension_analyzer.pipeline import analyse_article
+from declension_analyzer.pipeline import FORMAT_VERSION, analyse_article
 
 
 class FakeApi:
@@ -70,7 +70,8 @@ TEXT = make_doc([
 def test_analyse_article_lists_the_sentences_with_a_blank_and_counts_the_others():
     article = analyse_article("Katze", "(the hand-built text)", nlp=lambda text: TEXT)
 
-    assert set(article) == {"title", "origin", "sentences", "rejected"}
+    assert list(article) == ["format_version", "title", "origin", "sentences", "rejected"]
+    assert article["format_version"] == FORMAT_VERSION == 1
     assert (article["title"], article["origin"]) == ("Katze", "Wikipedia")
     (sentence,) = article["sentences"]
     die, rest = sentence
@@ -82,7 +83,7 @@ def test_analyse_article_lists_the_sentences_with_a_blank_and_counts_the_others(
 def test_analyse_article_in_debug_lists_every_sentence_that_passes():
     article = analyse_article("Katze", "(the hand-built text)", nlp=lambda text: TEXT, debug=True)
 
-    assert set(article) == {"title", "origin", "sentences", "rejected"}
+    assert set(article) == {"title", "origin", "sentences", "rejected"}, "a debug dump has no format_version"
     assert [s["text"] for s in article["sentences"]] == ["Die Katze schläft .", "Sie sieht ihn ."]
     die = article["sentences"][0]["words"][0]
     assert (die["token"], die["observed"], die["forms"]) == (0, "Die", {"die": "standard"})

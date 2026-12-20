@@ -20,6 +20,11 @@ from declension_analyzer.lexicon import Lexicon, default_lexicon
 
 MODEL = "de_core_news_sm"
 
+# The version of the article JSON's default shape (spec, "Output"). Bump it in the same commit as
+# any change a consumer could notice: a key's name, presence, type or meaning, or the values of a
+# closed field (role, the Verdicts in correct, topics). Rewording explanations does not count.
+FORMAT_VERSION = 1
+
 
 @cache
 def load_model():
@@ -82,6 +87,7 @@ def analyse_article(
     Rejected sentences are counted per reason, not analysed. By default each sentence is its
     sentence_json array, and a sentence without a Blank is counted under "no Blank" instead of listed.
     With debug, each is its sentence_debug_json, and every sentence that passes the pre-filter is listed.
+    Only the default shape carries format_version: a debug dump is not the versioned format.
     """
     nlp = nlp or load_model()
     lexicon = lexicon or default_lexicon()
@@ -100,4 +106,5 @@ def analyse_article(
                 sentences.append(sentence)
             else:
                 rejected["no Blank"] += 1
-    return {"title": title, "origin": origin, "sentences": sentences, "rejected": dict(rejected)}
+    article = {"title": title, "origin": origin, "sentences": sentences, "rejected": dict(rejected)}
+    return article if debug else {"format_version": FORMAT_VERSION, **article}
