@@ -1,5 +1,8 @@
 import pytest
 import requests
+from helpers import ToyNoun, swap_form_question
+
+from declension_analyzer import parse
 
 
 @pytest.fixture(autouse=True)
@@ -10,3 +13,9 @@ def no_network(monkeypatch):
         raise RuntimeError("tests must not touch the network; mock the HTTP call")
 
     monkeypatch.setattr(requests.sessions.Session, "request", refuse)
+
+
+@pytest.fixture
+def toy_noun_rule(monkeypatch):
+    """Nouns get the toy Rule ToyNoun, so that they can be Blanks while the noun Rules are missing."""
+    swap_form_question(monkeypatch, parse.SUBSTANTIV, ToyNoun)

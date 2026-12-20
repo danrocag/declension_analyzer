@@ -1,6 +1,6 @@
 """Judging each declined word of a sentence: its forms, its check, and whether it can be a Blank.
 
-The six steps of the spec's "Analysing a sentence":
+The seven steps of the spec's "Analysing a sentence":
 
 1. the full Derivation: each word with a role is derived in one Context with nothing hidden. It is
    regenerated if its Derivation is determined and its observed form is among the chosen forms, and
@@ -11,14 +11,17 @@ The six steps of the spec's "Analysing a sentence":
 4. the Candidate forms: the same Question with the Blanks still hidden and each Cell of the word's
    Paradigm forced;
 5. the Suitability conditions: every failed one is a reason, and a word with reasons is an Abstention;
-6. the correct forms (those of the masked Derivation) and the Distractors (every other Candidate form).
+6. the correct forms (those of the masked Derivation) and the Distractors (every other Candidate form);
+7. the Exercise: in each noun phrase, the largest set of words that is solvable with all of them hidden.
 
 analyze judges every word with a role as a Blank on its own. check_blanks judges the given words as
-the Blanks of one exercise. Steps 1 and 2 always run on the whole sentence, every word before step 2.
+the Blanks of one exercise. exercise chooses the sentence's Exercise and judges it like check_blanks.
+Steps 1 and 2 always run on the whole sentence, every word before step 2.
 """
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from itertools import combinations
 
 from spacy.tokens import Token
 
@@ -104,13 +107,16 @@ class WordAnalysis(_FullDerivation):
     clause_reasons: list[str]  # step 2: mismatches in its clause
     blank: Blank  # steps 3–6
 
-    def to_json(self) -> dict:
+    def to_json(self, in_exercise: bool | None = None) -> dict:
+        """The --debug shape; in_exercise, if given, says whether the sentence's Exercise chose the word."""
         doc = self.token.doc
+        exercise_flag = {} if in_exercise is None else {"in_exercise": in_exercise}
         return {
             "token": self.token.i,
             "observed": self.token.text,
             "role": self.role,
             "lemma": parse.lemma(self.token).value,
+            **exercise_flag,
             "forms": explain.chosen_to_json(self.derivation.chosen, doc),
             "regenerated": self.regenerated,
             "explanation": explain.prose(self.derivation, doc),
@@ -147,6 +153,49 @@ def check_blanks(doc, token_ids, lexicon: Lexicon) -> list[WordAnalysis]:
         named = ", ".join(f"{i} ({doc[i].text})" if 0 <= i < len(doc) else str(i) for i in not_declined)
         raise ValueError(f"not a declined word: {named}")
     return _judge([by_token[i] for i in sorted(set(token_ids))], clause_reasons, lexicon)
+
+
+def exercise(doc, lexicon: Lexicon) -> list[WordAnalysis]:
+    """Step 7: the sentence's Exercise, judged with all of its Blanks hidden.
+
+    The words that can be a Blank on their own are grouped by noun phrase. Each phrase contributes its
+    largest solvable subset; on a tie, one without the noun, then the one whose words come first.
+    Phrases are searched independently (ADR 0002).
+    """
+    words, clause_reasons = _full_derivations(doc, lexicon)
+
+    def solvable(subset) -> bool:
+        return all(w.blank.suitable for w in _judge(list(subset), clause_reasons, lexicon))
+
+    phrases: dict[object, list[_FullDerivation]] = {}
+    for word in words:
+        if solvable([word]):
+            head = parse.head_noun(word.token)
+            phrases.setdefault(head.value.i if head else ("alone", word.token.i), []).append(word)
+    chosen = [word for phrase in phrases.values() for word in _largest_solvable(phrase, solvable)]
+    return _judge(sorted(chosen, key=lambda w: w.token.i), clause_reasons, lexicon)
+
+
+def _largest_solvable(phrase: list[_FullDerivation], solvable) -> tuple[_FullDerivation, ...]:
+    """The phrase's largest solvable subset: on a tie, one without the noun, then the earliest words.
+
+    Every subset of a size is tried, in order of preference, so a solvable subset is not assumed to
+    have only solvable subsets. Each word of the phrase is solvable alone, so some subset is.
+    """
+
+    def is_noun(word) -> bool:
+        head = parse.head_noun(word.token)
+        return head is not None and head.value.i == word.token.i
+
+    def has_noun(subset) -> bool:
+        return any(is_noun(w) for w in subset)
+
+    for size in range(len(phrase), 0, -1):
+        # combinations of words in sentence order come in sentence order; sorted() is stable.
+        for subset in sorted(combinations(phrase, size), key=has_noun):
+            if solvable(subset):
+                return subset
+    return ()
 
 
 # --- Steps 1 and 2: the whole sentence ----------------------------------------------------------

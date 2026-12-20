@@ -1,6 +1,7 @@
 """A sentence as JSON: the exercise array, and (--debug) every word with a role and its full Derivation."""
 from helpers import make_doc
 
+from declension_analyzer.analysis import check_blanks, exercise
 from declension_analyzer.lexicon import default_lexicon
 from declension_analyzer.pipeline import sentence_debug_json, sentence_json
 
@@ -30,6 +31,16 @@ KATZE = make_doc([
 
 def words(doc):
     return {w["observed"]: w for w in sentence_debug_json(doc, default_lexicon())["words"]}
+
+
+def test_every_word_says_whether_the_exercise_chose_it():
+    sentence = sentence_debug_json(GEBE, default_lexicon())
+
+    assert [(w["observed"], w["in_exercise"]) for w in sentence["words"]] == [
+        ("Ich", False), ("dem", True), ("kleinen", True), ("Kind", False),
+        ("ein", True), ("rotes", True), ("Buch", False),
+    ]  # fmt: skip
+    assert list(sentence["words"][1])[:5] == ["token", "observed", "role", "lemma", "in_exercise"]
 
 
 def test_every_word_with_a_role_is_analysed():
@@ -164,6 +175,15 @@ def test_a_blank_holds_only_what_an_exercise_needs():
         ],
         "topics": ["artikelwortform/der", "kasus/funktion", "numerus/aus-parse", "genus/lexikon"],
     }
+
+
+def test_the_blanks_are_those_of_the_whole_exercise():
+    sentence = sentence_json(GEBE, default_lexicon())
+
+    chosen = [word.token.i for word in exercise(GEBE, default_lexicon())]
+    assert [piece for piece in sentence if isinstance(piece, dict)] == [
+        word.to_exercise_json() for word in check_blanks(GEBE, chosen, default_lexicon())
+    ]
 
 
 def test_a_word_that_is_no_blank_is_part_of_the_text():

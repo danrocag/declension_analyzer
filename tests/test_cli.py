@@ -81,8 +81,28 @@ def test_sentence_without_a_blank_prints_the_whole_sentence(capsys):
 
 
 @pytest.mark.model
-def test_sentence_with_blanks_judges_them_together(capsys):
-    status = main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "2,4"])
+def test_sentence_with_blanks_prints_that_exercise(capsys):
+    status = main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "2,3"])
+
+    assert status == 0
+    sentence = json.loads(capsys.readouterr().out)
+    assert [p if isinstance(p, str) else p["observed"] for p in sentence] == [
+        "Ich gebe ", "dem", " ", "kleinen", " Kind ein rotes Buch.",
+    ]  # fmt: skip
+    assert sentence[3]["correct"] == {"kleinen": "standard"}
+
+
+@pytest.mark.model
+def test_sentence_with_blanks_that_are_not_solvable_prints_the_whole_sentence(capsys):
+    text = "Ich gebe dem kleinen Kind ein rotes Buch."
+    assert main(["sentence", text, "--blanks", "2,4"]) == 0
+
+    assert json.loads(capsys.readouterr().out) == [text]
+
+
+@pytest.mark.model
+def test_sentence_with_blanks_and_debug_judges_them_together(capsys):
+    status = main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "2,4", "--debug"])
 
     assert status == 0
     result = json.loads(capsys.readouterr().out)
@@ -91,6 +111,7 @@ def test_sentence_with_blanks_judges_them_together(capsys):
     dem, kind = result["words"]
     assert (dem["observed"], dem["blank"]["suitable"]) == ("dem", True)
     assert (kind["observed"], kind["blank"]["suitable"]) == ("Kind", False)
+    assert kind["blank"]["reasons"]
 
 
 @pytest.mark.model

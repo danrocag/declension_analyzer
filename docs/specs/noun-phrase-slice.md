@@ -178,7 +178,7 @@ Cells and Paradigms live in `rules/paradigm.py`. A Rule reads its word's Cell wi
 - `check_blanks(doc, token_ids, lexicon)` judges the given words as the Blanks of one exercise;
 - `exercise(doc, lexicon)` chooses the sentence's Exercise (step 7) and returns its Blanks as `check_blanks` judges them.
 
-Each returns one finished, frozen `WordAnalysis` per word, with its `Blank`. `pipeline.py` keeps the article level: `sentence_json`, `blanks_json` and `analyse_article`.
+Each returns one finished, frozen `WordAnalysis` per word, with its `Blank`. `pipeline.py` keeps the article level: `exercise_json` (sentence + `WordAnalysis` list → array), `sentence_json`, `sentence_debug_json`, `blanks_json`, `blanks_debug_json` and `analyse_article`.
 
 For each sentence that passes the pre-filter:
 

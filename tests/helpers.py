@@ -1,8 +1,14 @@
+from dataclasses import replace
+
 import spacy
 from spacy.tokens import Doc
 
+from declension_analyzer import parse
+from declension_analyzer.derivation import Question, Subrule, rule
 from declension_analyzer.lexicon.doc_lists import key
 from declension_analyzer.rules import Genus, Kasus, Numerus
+from declension_analyzer.rules.paradigm import PARADIGMS
+from declension_analyzer.rules.tables import PLURAL
 
 # A blank German pipeline: its vocab holds the strings, no model is loaded.
 _VOCAB = spacy.blank("de").vocab
@@ -54,3 +60,23 @@ class DictSource:
         table = self.facts.get(fact, {})
         k = key(*args)
         return (table[k], "stub") if k in table else None
+
+
+# --- Toy Rules ---------------------------------------------------------------------------------
+
+TOY = Subrule("toy/form", "", "{value}")
+
+
+class ToyNoun(Question):
+    """A toy noun: the lemma in the Singular, lemma + er in the Plural."""
+
+
+@rule(ToyNoun)
+def toy_noun(q, ctx):
+    lemma = ctx.fact(parse.lemma(ctx.doc[q.tok]))
+    ctx.decide(lemma + "er" if ctx.ask(Numerus(q.tok)) == PLURAL else lemma, TOY)
+
+
+def swap_form_question(monkeypatch, role, question):
+    """Give the Paradigm of role another form Question, for this test only."""
+    monkeypatch.setitem(PARADIGMS, role, replace(PARADIGMS[role], question=question))

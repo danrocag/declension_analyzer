@@ -9,6 +9,7 @@ from declension_analyzer import wikipedia
 from declension_analyzer.lexicon import default_lexicon
 from declension_analyzer.pipeline import (
     analyse_article,
+    blanks_debug_json,
     blanks_json,
     load_model,
     sentence_debug_json,
@@ -38,7 +39,7 @@ def main(argv=None):
     sentence = commands.add_parser("sentence", help="analyse one German sentence")
     sentence.add_argument("text", metavar="Satz", help="the sentence")
     sentence.add_argument("--blanks", type=token_ids, metavar="2,3",
-                          help="judge these tokens as the Blanks of one exercise")  # fmt: skip
+                          help="instead of the Exercise, print exactly these tokens as Blanks")  # fmt: skip
     sentence.add_argument("--debug", action="store_true", help=DEBUG_HELP)
 
     article = commands.add_parser("wikipedia", help="analyse a German Wikipedia article")
@@ -52,7 +53,7 @@ def main(argv=None):
             print_json((sentence_debug_json if args.debug else sentence_json)(doc, default_lexicon()))
             return 0
         try:
-            print_json(blanks_json(doc, args.blanks, default_lexicon()))
+            print_json((blanks_debug_json if args.debug else blanks_json)(doc, args.blanks, default_lexicon()))
         except ValueError as error:
             parser.error(str(error))
         return 0

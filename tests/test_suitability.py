@@ -1,16 +1,13 @@
 """Suitability and Candidate forms (steps 3–6), with the der Rules and toy Rules on hand-built parses."""
-from dataclasses import replace
-
 import pytest
-from helpers import make_doc
+from helpers import TOY, make_doc, swap_form_question
 
 from declension_analyzer import parse
 from declension_analyzer.analysis import analyze, check_blanks
 from declension_analyzer.derivation import Question, Subrule, WordRef, rule
 from declension_analyzer.lexicon import default_lexicon
-from declension_analyzer.pipeline import blanks_json
+from declension_analyzer.pipeline import blanks_debug_json
 from declension_analyzer.rules import Kasus, Numerus
-from declension_analyzer.rules.paradigm import PARADIGMS
 from declension_analyzer.rules.tables import PLURAL
 
 LEXICON = default_lexicon()
@@ -113,7 +110,6 @@ def test_a_mismatch_is_an_abstention():
 
 # --- Toy Rules ---------------------------------------------------------------------------------
 
-TOY = Subrule("toy/form", "", "{value}")
 TOY_NO_FORM = Subrule("toy/no-form", "", "")
 
 
@@ -138,21 +134,6 @@ def toy_with_gaps(q, ctx):
     if ctx.ask(Kasus(noun)) == "Genitiv":
         ctx.undetermined("lexicon", "the toy Lexicon has no Genitiv")
     ctx.decide("dem", TOY)
-
-
-class ToyNoun(Question):
-    """A toy noun: the lemma in the Singular, lemma + er in the Plural."""
-
-
-@rule(ToyNoun)
-def toy_noun(q, ctx):
-    lemma = ctx.fact(parse.lemma(ctx.doc[q.tok]))
-    ctx.decide(lemma + "er" if ctx.ask(Numerus(q.tok)) == PLURAL else lemma, TOY)
-
-
-def swap_form_question(monkeypatch, role, question):
-    """Give the Paradigm of role another form Question, for this test only."""
-    monkeypatch.setitem(PARADIGMS, role, replace(PARADIGMS[role], question=question))
 
 
 def test_a_word_with_no_other_candidate_form_is_an_abstention(monkeypatch):
@@ -185,11 +166,6 @@ def test_cells_without_form_are_recorded_with_their_kind(monkeypatch):
 # --- Several Blanks in one exercise ------------------------------------------------------------
 
 
-@pytest.fixture
-def toy_noun_rule(monkeypatch):
-    swap_form_question(monkeypatch, parse.SUBSTANTIV, ToyNoun)
-
-
 def test_a_hidden_noun_takes_its_numerus_from_the_artikelwort(toy_noun_rule):
     (kind,) = check_blanks(MIT_DEM_KIND, [KIND], LEXICON)
 
@@ -211,9 +187,9 @@ def test_check_blanks_hides_all_the_given_words_at_once(toy_noun_rule):
         ]
 
 
-def test_blanks_json_is_suitable_only_if_every_blank_is(toy_noun_rule):
-    assert blanks_json(MIT_DEM_KIND, [DEM], LEXICON)["suitable"] is True
-    result = blanks_json(MIT_DEM_KIND, [DEM, KIND], LEXICON)
+def test_blanks_debug_json_is_suitable_only_if_every_blank_is(toy_noun_rule):
+    assert blanks_debug_json(MIT_DEM_KIND, [DEM], LEXICON)["suitable"] is True
+    result = blanks_debug_json(MIT_DEM_KIND, [DEM, KIND], LEXICON)
 
     assert result["blanks"] == [DEM, KIND]
     assert result["suitable"] is False
