@@ -6,6 +6,12 @@ adjektiv.py, substantiv.py. A Question without a Rule yet is Undetermined (rule)
 Rules follow one convention (ADR 0001). A Rule asks for sub-answers with ctx.ask and reads facts with
 ctx.fact, through the query module `parse` or the Lexicon. It never reads a token's morph, dep, lemma
 or head itself, and it never calls another Rule.
+
+Subrule templates are one short clause in English with the doc's German terms, and no Duden citation.
+A form Question's template reads "{value} = how the form is built"
+("{value} = the definite article in the {kasus} {spalte}"). Any other Question's reads
+"{value}: why" ("{value}: the phrase is the {funktion}"). A template may be empty: its Decision is
+then left out of the prose, but the Decisions it asked for are not.
 """
 from declension_analyzer import parse
 from declension_analyzer.derivation import Question
@@ -75,6 +81,11 @@ QUESTION_FOR_ROLE = {
     parse.EIGENNAME: Eigennamenform,
     parse.PRONOMEN: Pronomenform,
 }
+
+
+def is_form_question(q: Question) -> bool:
+    """Whether q asks for a word's forms. The forms of a Blank are what the learner has to find."""
+    return type(q) in QUESTION_FOR_ROLE.values()
 
 # Importing the submodules registers their Rules.
 from declension_analyzer.rules import artikelwort, phrase  # noqa: E402, F401

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from enum import Enum, StrEnum
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 
 class Source(Enum):
@@ -88,6 +88,22 @@ class Decision:
     children: list[Decision] = field(default_factory=list)  # the Decisions it asked for
     undetermined: Undetermined | None = None  # set exactly when chosen is None
 
+    def walk(self) -> Iterator[Decision]:
+        """Every Decision of this Derivation once, depth first, each before the Decisions it asked for."""
+        seen: set[int] = set()
+        stack = [self]
+        while stack:
+            d = stack.pop()
+            if id(d) in seen:
+                continue
+            seen.add(id(d))
+            yield d
+            stack.extend(reversed(d.children))
+
+    def root_causes(self) -> list[Decision]:
+        """The Undetermined Decisions that gave up for a reason of their own, not because of a child."""
+        return [d for d in self.walk() if d.undetermined and not any(c.undetermined for c in d.children)]
+
 
 class RuleError(Exception):
     """A Rule broke the core's contract: a cycle, a second Rule, or a Rule that did not decide."""
@@ -109,7 +125,7 @@ def rule(question_type: type[Question]):
     return register
 
 
-FORCED = Subrule("forced", "", "{value} (forced)")
+FORCED = Subrule("forced", "", "{value}: forced, for a Candidate form")
 
 
 def label(q: Question, doc, hidden: frozenset[int] = frozenset()) -> str:

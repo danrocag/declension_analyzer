@@ -6,8 +6,14 @@ maps a cell, (Kasus, Spalte), to its entry. The Spalte (column) is a Genus in th
 
 KASUS = ("Nominativ", "Akkusativ", "Dativ", "Genitiv")
 GENERA = ("Maskulinum", "Femininum", "Neutrum")
+SINGULAR = "Singular"
 PLURAL = "Plural"
+NUMERI = (SINGULAR, PLURAL)
 SPALTEN = GENERA + (PLURAL,)
+#: The two adjective declensions, the values of Adjektivflexion (↑1518).
+STARK = "stark"
+SCHWACH = "schwach"
+FLEXIONEN = (STARK, SCHWACH)
 
 
 def _table(rows: dict[str, str]) -> dict[tuple[str, str], str]:

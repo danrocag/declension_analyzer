@@ -28,11 +28,11 @@ def lemma_of(ctx, word: WordRef):
     return ctx.fact(parse.lemma(ctx.doc[word.i]))
 
 
-KASUS_PRAEPOSITION = Subrule("kasus/praeposition", "↑895ff", "{value}, because the preposition {praeposition} governs it")
+KASUS_PRAEPOSITION = Subrule("kasus/praeposition", "↑895ff", "{value}: the preposition {praeposition} governs it")
 KASUS_WECHSEL = Subrule("kasus/wechselpraeposition-aus-parse", "↑895ff",
-                        "{value} after the Wechselpräposition {praeposition}, as the parser read it on {wort}")
-KASUS_FUNKTION = Subrule("kasus/funktion", "↑199", "{value}, because the phrase is the {funktion}")
-KASUS_AUS_PARSE = Subrule("kasus/aus-parse", "", "{value}, as the parser read it on {wort}")  # fmt: skip
+                        "{value}: after the Wechselpräposition {praeposition}, the parser's reading of {wort}")
+KASUS_FUNKTION = Subrule("kasus/funktion", "↑199", "{value}: the phrase is the {funktion}")
+KASUS_AUS_PARSE = Subrule("kasus/aus-parse", "", "{value}: the parser's reading of {wort}")  # fmt: skip
 
 
 @rule(Kasus)
@@ -54,7 +54,7 @@ def kasus(q, ctx):
     ctx.undetermined(UndeterminedKind.EVIDENCE, "nothing visible in the phrase shows the Kasus")
 
 
-NUMERUS_AUS_PARSE = Subrule("numerus/aus-parse", "", "{value}, as the parser read it on {wort}")
+NUMERUS_AUS_PARSE = Subrule("numerus/aus-parse", "", "{value}: the parser's reading of {wort}")
 
 
 @rule(Numerus)
@@ -66,8 +66,8 @@ def numerus(q, ctx):
 
 
 KEIN_GENUS = "kein Genus"
-GENUS_PLURAL = Subrule("genus/kein-genus-im-plural", "↑233", "no Genus distinction in the Plural")
-GENUS_LEXIKON = Subrule("genus/lexikon", "↑200", "{lemma} is a {value}")
+GENUS_PLURAL = Subrule("genus/kein-genus-im-plural", "↑233", "{value}: the Plural makes no Genus distinction")
+GENUS_LEXIKON = Subrule("genus/lexikon", "↑200", "{value}: the Genus of {lemma}")
 
 
 @rule(Genus)

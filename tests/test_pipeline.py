@@ -109,3 +109,29 @@ def test_a_capital_at_the_start_of_the_sentence_still_regenerates():
 
     assert die["forms"] == {"die": "standard"}
     assert die["regenerated"] is True
+
+
+def test_every_word_has_a_blank_section():
+    dem = words(GEBE)["dem"]
+
+    assert dem["blank"] == {
+        "suitable": True,
+        "reasons": [],
+        "candidates": ["der", "die", "das", "den", "dem", "des"],
+        "correct": {"dem": "standard"},
+        "cells_without_form": [],
+        "explanation": [
+            "___ = the definite article in the Dativ Neutrum",
+            "Dativ: the phrase is the Dativobjekt",
+            "Singular: the parser's reading of Kind",
+            "Neutrum: the Genus of Kind",
+        ],
+        "topics": ["artikelwortform/der", "kasus/funktion", "numerus/aus-parse", "genus/lexikon"],
+    }
+    ein = words(GEBE)["ein"]["blank"]
+    assert ein["suitable"] is False
+    assert ein["cells_without_form"][0] == {
+        "cell": "Nominativ Singular Maskulinum",
+        "kind": "rule",
+        "reason": "Artikelwortform(___): no Subrule for the Artikelwort ein yet",
+    }

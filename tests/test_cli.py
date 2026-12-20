@@ -1,7 +1,9 @@
 import json
 
 import pytest
+import requests
 
+from declension_analyzer import wikipedia
 from declension_analyzer.cli import main
 
 
@@ -50,10 +52,71 @@ def test_sentence_shows_a_form_that_is_not_regenerated(capsys):
     # The parser makes Hund the Akkusativobjekt, so the Rules regenerate den.
     assert words["der"]["forms"] == {"den": "standard"}
     assert words["der"]["regenerated"] is False
+    # The clause rule: the mismatch counts against the other phrases of the clause.
+    for observed in ("Die", "Katze", "Hund"):
+        assert "a word in its clause did not regenerate: der" in words[observed]["blank"]["reasons"]
 
 
-def test_wikipedia_is_not_implemented_yet(capsys):
-    status = main(["wikipedia", "Berlin"])
+@pytest.mark.model
+def test_sentence_with_blanks_judges_them_together(capsys):
+    status = main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "2,4"])
 
-    assert status == 1
-    assert "not implemented yet" in capsys.readouterr().err
+    assert status == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["blanks"] == [2, 4]
+    assert result["suitable"] is False  # Kind has no Rule yet
+    dem, kind = result["words"]
+    assert (dem["observed"], dem["blank"]["suitable"]) == ("dem", True)
+    assert (kind["observed"], kind["blank"]["suitable"]) == ("Kind", False)
+
+
+@pytest.mark.model
+def test_sentence_with_a_blank_that_is_not_declined_is_an_error(capsys):
+    with pytest.raises(SystemExit) as exit:
+        main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "1"])
+
+    assert exit.value.code == 2
+    assert "not a declined word: 1 (gebe)" in capsys.readouterr().err
+
+
+def test_blanks_must_be_token_indices(capsys):
+    with pytest.raises(SystemExit):
+        main(["sentence", "Ich gebe.", "--blanks", "zwei"])
+
+    assert "expected token indices like 2,3" in capsys.readouterr().err
+
+
+ARTICLE = "Der Hund ist ein Haustier. Er bellt.\n\nDie Katze sieht den Hund."
+
+
+@pytest.mark.model
+def test_wikipedia_prints_the_article_json(capsys, monkeypatch):
+    monkeypatch.setattr(wikipedia, "fetch_extract", lambda title: ("Hund", ARTICLE))
+
+    status = main(["wikipedia", "hund"])
+
+    assert status == 0
+    article = json.loads(capsys.readouterr().out)
+    assert (article["title"], article["origin"]) == ("Hund", "Wikipedia")
+    assert [s["text"] for s in article["sentences"]] == ["Der Hund ist ein Haustier.", "Die Katze sieht den Hund."]
+    assert article["rejected"] == {"too short": 1}
+
+
+def test_wikipedia_without_such_an_article_is_an_error(capsys, monkeypatch):
+    def missing(title):
+        raise wikipedia.ArticleNotFound(title)
+
+    monkeypatch.setattr(wikipedia, "fetch_extract", missing)
+
+    assert main(["wikipedia", "Gibtsnicht"]) == 1
+    assert "no German Wikipedia article titled 'Gibtsnicht'" in capsys.readouterr().err
+
+
+def test_wikipedia_reports_a_failed_request(capsys, monkeypatch):
+    def offline(title):
+        raise requests.ConnectionError("offline")
+
+    monkeypatch.setattr(wikipedia, "fetch_extract", offline)
+
+    assert main(["wikipedia", "Hund"]) == 1
+    assert "could not fetch the article: offline" in capsys.readouterr().err

@@ -5,7 +5,7 @@ from declension_analyzer.rules import Artikelwortform
 from declension_analyzer.rules.phrase import zelle
 from declension_analyzer.rules.tables import DER
 
-ARTIKELWORTFORM_DER = Subrule("artikelwortform/der", "↑384", "{value} is the definite article in the {kasus} {spalte}")
+ARTIKELWORTFORM_DER = Subrule("artikelwortform/der", "↑384", "{value} = the definite article in the {kasus} {spalte}")
 
 
 @rule(Artikelwortform)

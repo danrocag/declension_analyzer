@@ -22,6 +22,8 @@ FUNKTION_LABELS = {
 }
 NOUN_LIKE = frozenset({"NOUN", "PROPN"})
 VERBAL = frozenset({"VERB", "AUX"})
+#: Foreign material (TIGER FM, and XY for non-words, both X in spaCy), numbers and symbols.
+FOREIGN_NUMBER_SYMBOL = frozenset({"X", "NUM", "SYM"})
 #: Punctuation after which a word starts a sentence of its own: a colon, an opening quotation mark.
 OPENS_SENTENCE = frozenset({":", "„", "»", "‚", '"'})
 
@@ -164,3 +166,24 @@ def _starts_sentence(tok) -> bool:
             return True
         before -= 1
     return before < tok.sent.start
+
+
+# --- Helpers for the sentence pre-filter -------------------------------------------------------
+
+
+def without_outer_space(sent):
+    """The sentence without the whitespace tokens (paragraph breaks) spaCy attaches to its ends."""
+    start, end = sent.start, sent.end
+    while start < end and sent.doc[start].is_space:
+        start += 1
+    while end > start and sent.doc[end - 1].is_space:
+        end -= 1
+    return sent.doc[start:end]
+
+
+def is_finite_verb(tok) -> bool:
+    return "Fin" in tok.morph.get("VerbForm")
+
+
+def is_foreign_number_or_symbol(tok) -> bool:
+    return tok.pos_ in FOREIGN_NUMBER_SYMBOL
