@@ -118,6 +118,19 @@ class WordAnalysis(_FullDerivation):
             "blank": self.blank.to_json(),
         }
 
+    def to_exercise_json(self) -> dict:
+        """The word as a Blank of an exercise: only what the exercise needs, from the masked Derivation."""
+        doc = self.token.doc
+        return {
+            "observed": self.token.text,
+            "lemma": parse.lemma(self.token).value,
+            "role": self.role,
+            "correct": explain.chosen_to_json(self.blank.correct, doc),
+            "candidates": self.blank.candidates,
+            "explanation": explain.prose(self.blank.masked, doc),
+            "topics": explain.topics(self.blank.masked),
+        }
+
 
 def analyze(doc, lexicon: Lexicon) -> list[WordAnalysis]:
     """Every word with a role, each judged as a Blank on its own."""

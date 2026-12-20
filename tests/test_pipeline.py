@@ -1,8 +1,8 @@
-"""Step 1 of the pipeline, the full Derivation of every word with a role, as JSON."""
+"""A sentence as JSON: the exercise array, and (--debug) every word with a role and its full Derivation."""
 from helpers import make_doc
 
 from declension_analyzer.lexicon import default_lexicon
-from declension_analyzer.pipeline import sentence_json
+from declension_analyzer.pipeline import sentence_debug_json, sentence_json
 
 GEBE = make_doc([
     # word      lemma    pos      dep      head  morph
@@ -29,11 +29,11 @@ KATZE = make_doc([
 
 
 def words(doc):
-    return {w["observed"]: w for w in sentence_json(doc, default_lexicon())["words"]}
+    return {w["observed"]: w for w in sentence_debug_json(doc, default_lexicon())["words"]}
 
 
 def test_every_word_with_a_role_is_analysed():
-    sentence = sentence_json(GEBE, default_lexicon())
+    sentence = sentence_debug_json(GEBE, default_lexicon())
 
     assert sentence["text"] == "Ich gebe dem kleinen Kind ein rotes Buch ."
     assert [(w["token"], w["observed"], w["role"], w["lemma"]) for w in sentence["words"]] == [
@@ -135,3 +135,37 @@ def test_every_word_has_a_blank_section():
          "reason": "the grammar has no form here (artikelwortform/ein-ohne-plural)"}
         for kasus in ("Nominativ", "Akkusativ", "Dativ", "Genitiv")
     ]  # fmt: skip
+
+
+# --- The default output: the sentence as an array of text and Blanks --------------------------
+
+
+def test_the_sentence_reads_as_text_and_blanks():
+    sentence = sentence_json(GEBE, default_lexicon())
+
+    assert [piece if isinstance(piece, str) else piece["observed"] for piece in sentence] == [
+        "Ich gebe ", "dem", " ", "kleinen", " Kind ", "ein", " ", "rotes", " Buch .",
+    ]  # fmt: skip
+
+
+def test_a_blank_holds_only_what_an_exercise_needs():
+    dem = sentence_json(GEBE, default_lexicon())[1]
+
+    assert dem == {
+        "observed": "dem",
+        "lemma": "der",
+        "role": "Artikelwort",
+        "correct": {"dem": "standard"},
+        "candidates": ["der", "die", "das", "den", "dem", "des"],
+        "explanation": [
+            "„Kind“ ist das Dativobjekt („wem?“). Das Dativobjekt steht im Dativ.",
+            "„Kind“ ist neutral („das Kind“).",
+            "Also: „dem“ = bestimmter Artikel, Dativ Singular neutral.",
+        ],
+        "topics": ["artikelwortform/der", "kasus/funktion", "numerus/aus-parse", "genus/lexikon"],
+    }
+
+
+def test_a_word_that_is_no_blank_is_part_of_the_text():
+    # The clause rule makes every word of KATZE an Abstention.
+    assert sentence_json(KATZE, default_lexicon()) == ["Die Katze sieht der Hund ."]

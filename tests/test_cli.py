@@ -8,7 +8,8 @@ from declension_analyzer.cli import main
 
 
 def run_sentence(capsys, text):
-    status = main(["sentence", text])
+    """The --debug output for one sentence, by observed word."""
+    status = main(["sentence", text, "--debug"])
     assert status == 0
     sentence = json.loads(capsys.readouterr().out)
     assert sentence["text"] == text
@@ -58,6 +59,28 @@ def test_sentence_shows_a_form_that_is_not_regenerated(capsys):
 
 
 @pytest.mark.model
+def test_sentence_prints_the_sentence_as_text_and_blanks(capsys):
+    text = "Ich gebe dem kleinen Kind ein rotes Buch."
+    assert main(["sentence", text]) == 0
+
+    sentence = json.loads(capsys.readouterr().out)
+    assert "".join(p if isinstance(p, str) else p["observed"] for p in sentence) == text
+    blanks = [p for p in sentence if isinstance(p, dict)]
+    assert [b["observed"] for b in blanks] == ["dem", "kleinen", "ein", "rotes"]
+    fields = {"observed", "lemma", "role", "correct", "candidates", "explanation", "topics"}
+    assert all(set(b) == fields for b in blanks)
+    kleinen = blanks[1]
+    assert (kleinen["lemma"], kleinen["role"], kleinen["correct"]) == ("klein", "Adjektiv", {"kleinen": "standard"})
+
+
+@pytest.mark.model
+def test_sentence_without_a_blank_prints_the_whole_sentence(capsys):
+    assert main(["sentence", "Die Katze sieht der Hund."]) == 0
+
+    assert json.loads(capsys.readouterr().out) == ["Die Katze sieht der Hund."]
+
+
+@pytest.mark.model
 def test_sentence_with_blanks_judges_them_together(capsys):
     status = main(["sentence", "Ich gebe dem kleinen Kind ein rotes Buch.", "--blanks", "2,4"])
 
@@ -98,7 +121,22 @@ def test_wikipedia_prints_the_article_json(capsys, monkeypatch):
     assert status == 0
     article = json.loads(capsys.readouterr().out)
     assert (article["title"], article["origin"]) == ("Hund", "Wikipedia")
+    assert [[p for p in s if isinstance(p, str)] for s in article["sentences"]] == [
+        [" Hund ist ", " Haustier."],
+        [" Katze sieht ", " Hund."],
+    ]
+    assert article["rejected"] == {"too short": 1}
+
+
+@pytest.mark.model
+def test_wikipedia_with_debug_prints_every_word(capsys, monkeypatch):
+    monkeypatch.setattr(wikipedia, "fetch_extract", lambda title: ("Hund", ARTICLE))
+
+    assert main(["wikipedia", "hund", "--debug"]) == 0
+
+    article = json.loads(capsys.readouterr().out)
     assert [s["text"] for s in article["sentences"]] == ["Der Hund ist ein Haustier.", "Die Katze sieht den Hund."]
+    assert article["sentences"][0]["words"][0]["observed"] == "Der"
     assert article["rejected"] == {"too short": 1}
 
 

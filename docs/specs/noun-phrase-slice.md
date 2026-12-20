@@ -58,7 +58,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 
 ```
  sentence ──spaCy──► pre-filter ──► for each declined word:
-                                       1. full Derivation  (nothing hidden)    → forms, check, explanation
+                                       1. full Derivation  (nothing hidden)    → forms, check
                                        2. clause rule      (mismatches spread)
                                        3. masked Derivation (the word hidden)  → Suitability, learner's explanation
                                        4. Candidate forms  (masked, every cell forced)
@@ -207,12 +207,10 @@ The explanations are feedback for a learner at level B1–B2, shown after they h
 - **Quotes.** Every piece of language being talked about stands in German quotes: words of the sentence („mit“), lemmas („alt“), forms („alten“), stems („teur-“), endings („-en“), letters („e“), the article hint („der Hund“), question words („wo?“) and verbs („sein“). Grammar terms are not quoted.
 - **No provenance.** The prose never mentions the parser or the Lexicon; that lives in `derivation`. A Decision has a line only when it gives a grammatical reason. Facts without one (a Kasus from the parse fallback, the Numerus) appear only in the conclusion, which always names the Cell. HatEndung has no line of its own: the line for stark or schwach says whether the Artikelwort has an ending.
 - **Shape.** One German sentence (or two) per line, in reasoning order: each Decision after the Decisions it asked for, so the form comes last, as *„Also: …“*. Each Decision appears once. `explanation` is a list of strings.
-- **Undetermined.** If the Derivation is Undetermined, the explanation is `[]`. How far it got is in `derivation`, and why in the Suitability reasons, which stay English diagnostics.
+- **Undetermined.** If the Derivation is Undetermined, the explanation is `[]`. How far it got is in `derivation`, and why in the Suitability reasons, which stay English diagnostics (both under `--debug`).
 - **Two correct forms.** A Schwankung reads *„Beide Formen sind richtig: „teurem“ und „teuerem“."*. A *marked* form is followed by *„(auch möglich, aber weniger üblich)“*.
 - **Duden citations** stay out of the prose; they are in `derivation`.
-- **Two explanations per word:**
-  - `explanation` comes from the full Derivation.
-  - `blank.explanation` comes from the masked Derivation, so it only uses clues the learner sees. Both name the correct forms: there is no gap in the prose.
+- **One explanation per Blank:** `explanation` comes from the masked Derivation, so it only uses clues the learner sees. It names the correct forms: there is no gap in the prose. The two Derivations differ only when a Rule needs a fact read from the hidden word's own form (`PARSE_MORPH`, `OBSERVED_FORM`): then another Subrule decides, and only the masked one gives the learner's reasoning, or the masked Derivation is Undetermined and the word is no Blank. The `--debug` output also has the explanation of the full Derivation.
 - **Topics:** the Subrule ids in the masked Derivation, so exercises can be picked by topic.
 
 The lines, by Subrule ("—": no line):
@@ -253,6 +251,33 @@ Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular masku
 
 ### Output
 
+The default output is for building exercises: it holds only what an exercise needs. Each sentence is an array that reads the sentence in order: strings for the text between Blanks, spaces included, and an object for each word that can be a Blank (step 5), each judged as a Blank on its own. Joining the strings and each object's `observed` gives back the sentence exactly. Words that cannot be a Blank are part of the text.
+
+```json
+{
+  "title": "…", "origin": "Wikipedia",
+  "sentences": [
+    ["Ich gebe ",
+     {"observed": "dem", "lemma": "der", "role": "Artikelwort", "…": "…"},
+     " ",
+     {"observed": "kleinen", "lemma": "klein", "role": "Adjektiv",
+      "correct": {"kleinen": "standard"},
+      "candidates": ["kleiner", "kleine", "kleines", "kleinen", "kleinem"],
+      "explanation": ["…"],
+      "topics": ["adjektivform/endung", "adjektivflexion/artikelwort-mit-endung", "…"]},
+     " Kind ein rotes Buch."]
+  ],
+  "rejected": {"too short": 150, "no finite verb": 109, "…": 0, "no Blank": 12}
+}
+```
+
+- `observed` is the word as written; its spelling can differ from the correct form at the start of a sentence (*Byzantinische*, correct *byzantinische*).
+- `correct` maps the correct forms to their Verdicts; `candidates` are the Candidate forms, the correct ones included; `explanation` and `topics` are those of the masked Derivation (see *Explanations*).
+- A sentence without any Blank is not listed. It is counted in `rejected` under `"no Blank"`, next to the pre-filter's reasons.
+- `sentence "<Satz>"` prints the sentence's array alone; a sentence without a Blank prints `["<the whole sentence>"]`.
+
+**`--debug`** prints the diagnostic shape instead, for every word with a role, suitable or not:
+
 ```json
 {
   "title": "…", "origin": "Wikipedia",
@@ -276,11 +301,12 @@ Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular masku
         "topics": ["adjektivform/endung", "adjektivflexion/artikelwort-mit-endung", "…"]
       }
     }]
-  }]
+  }],
+  "rejected": {"…": 0}
 }
 ```
 
-`undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them.
+Here `explanation` comes from the full Derivation and `blank.explanation` from the masked one. `undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them. Sentences without a Blank are listed, and not counted under `"no Blank"`.
 
 ### Sentence pre-filter (`prefilter.py`)
 
@@ -297,7 +323,8 @@ The thresholds are module constants. Rejected sentences are counted, not analyse
 
 ### Command line and Wikipedia
 
-- `declension-analyzer sentence "<Satz>" [--blanks 2,3]` prints the JSON for one sentence. With `--blanks`, it prints the `check_blanks` result instead.
+- `declension-analyzer sentence "<Satz>" [--blanks 2,3]` prints the JSON for one sentence. With `--blanks`, it prints the `check_blanks` result instead, in the diagnostic word shape: `{"text", "blanks", "suitable", "words"}` (its redesign is a later issue).
+- `--debug`, on `sentence` and `wikipedia`, prints the diagnostic shape described under *Output*.
 - `declension-analyzer wikipedia "<Titel>"` fetches the article's plain-text extract from the German Wikipedia API. It sends a descriptive User-Agent with no personal data (`declension-analyzer/0.1`), splits the text into sentences, pre-filters them, and prints the article JSON.
 - `src/declension_analyzer/analyze.py` and `scrape.py` are replaced: they are broken stubs (`analyze_article` is defined twice, imports are missing, `trim`/`validate` don't exist). The script entry in `pyproject.toml` points to the new CLI.
 
