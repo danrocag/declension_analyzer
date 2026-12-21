@@ -123,7 +123,7 @@ Two helpers don't return Premises:
 - `phrase_words(noun)`: the noun first, then its `nk` Artikelwörter and adjectives from left to right.
 - `role(tok)`: one of `Artikelwort` (DET, `nk` under a noun), `Adjektiv` (ADJ, `nk` under a noun), `Substantiv` (NOUN), `Eigenname` (PROPN), `Pronomen` (PRON), or none.
 
-An observed form at the start of a sentence matches a regenerated form in lower case.
+The Rules give forms in lower case (except a word with its own capital, such as *Kieler*). `as_written(tok, form)` gives a form the capital of the observed word, wherever that comes from: the start of a sentence, a name (*die Vereinigten Staaten*) or the polite *Ihr*. An observed form matches a regenerated form if the two are equal once the regenerated one is as written.
 
 ### Lexicon (`lexicon/`)
 
@@ -289,7 +289,7 @@ The default output is for building exercises: it holds only what an exercise nee
 }
 ```
 
-- `observed` is the word as written; its spelling can differ from the correct form at the start of a sentence (*Byzantinische*, correct *byzantinische*).
+- `observed` is the word as written. The forms in `correct` and `candidates` have its capital (*Byzantinische*: *Byzantinischer, Byzantinische, …*), so `observed` is always exactly one of each. `lemma` and `explanation` don't take the capital: the explanation is about how the form is built.
 - `correct` maps the correct forms to their Verdicts; `candidates` are the Candidate forms, the correct ones included; `explanation` and `topics` are those of the masked Derivation with the whole Exercise hidden (see *Explanations*).
 - A sentence without any Blank is not listed. It is counted in `rejected` under `"no Blank"`, next to the pre-filter's reasons.
 - `sentence "<Satz>"` prints the sentence's array alone; a sentence without a Blank prints `["<the whole sentence>"]`.
@@ -326,7 +326,7 @@ The default output is for building exercises: it holds only what an exercise nee
 }
 ```
 
-Here `explanation` comes from the full Derivation and `blank.explanation` from the masked one. `blank` judges the word as a Blank on its own; `in_exercise` says whether step 7 chose it. `undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them. Sentences without a Blank are listed, and not counted under `"no Blank"`. The debug shape has no `format_version`, so a consumer of the versioned format rejects it.
+`forms`, `blank.candidates` and `blank.correct` have the capital of `observed`, too; `derivation` and `reasons` show the forms as the Rules give them. `explanation` comes from the full Derivation and `blank.explanation` from the masked one. `blank` judges the word as a Blank on its own; `in_exercise` says whether step 7 chose it. `undetermined` is `{"kind": …, "reason": …}` or `null`. A Decision that is shared by several Decisions appears in full under each of them. Sentences without a Blank are listed, and not counted under `"no Blank"`. The debug shape has no `format_version`, so a consumer of the versioned format rejects it.
 
 ### Sentence pre-filter (`prefilter.py`)
 

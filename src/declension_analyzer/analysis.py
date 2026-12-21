@@ -36,6 +36,11 @@ from declension_analyzer.rules.phrase import KASUS_FUNKTION
 GRAMMAR = "grammar"
 
 
+def _verdicts_as_written(tok: Token, chosen: dict[str, str] | None) -> dict[str, str] | None:
+    """The forms with their Verdicts, each with tok's capital; None for Undetermined."""
+    return None if chosen is None else {parse.as_written(tok, form): verdict for form, verdict in chosen.items()}
+
+
 @dataclass(frozen=True)
 class CellWithoutForm:
     cell: str  # its label, e.g. "Nominativ Plural"
@@ -68,13 +73,18 @@ class Blank:
         """Every Candidate form that is not correct. A marked form is correct, so never a Distractor."""
         return [form for form in self.candidates if form not in (self.correct or {})]
 
+    @property
+    def candidates_as_written(self) -> list[str]:
+        """The Candidate forms with the observed form's capital, so that it is exactly one of them."""
+        return [parse.as_written(self.token, form) for form in self.candidates]
+
     def to_json(self) -> dict:
         doc = self.token.doc
         return {
             "suitable": self.suitable,
             "reasons": self.reasons,
-            "candidates": self.candidates,
-            "correct": explain.chosen_to_json(self.correct, doc),
+            "candidates": self.candidates_as_written,
+            "correct": _verdicts_as_written(self.token, self.correct),
             "cells_without_form": [asdict(c) for c in self.cells_without_form],
             "explanation": explain.prose(self.masked, doc),
             "topics": explain.topics(self.masked),
@@ -117,7 +127,7 @@ class WordAnalysis(_FullDerivation):
             "role": self.role,
             "lemma": parse.lemma(self.token).value,
             **exercise_flag,
-            "forms": explain.chosen_to_json(self.derivation.chosen, doc),
+            "forms": _verdicts_as_written(self.token, self.derivation.chosen),
             "regenerated": self.regenerated,
             "explanation": explain.prose(self.derivation, doc),
             "derivation": explain.to_json(self.derivation, doc),
@@ -131,8 +141,8 @@ class WordAnalysis(_FullDerivation):
             "observed": self.token.text,
             "lemma": parse.lemma(self.token).value,
             "role": self.role,
-            "correct": explain.chosen_to_json(self.blank.correct, doc),
-            "candidates": self.blank.candidates,
+            "correct": _verdicts_as_written(self.token, self.blank.correct),
+            "candidates": self.blank.candidates_as_written,
             "explanation": explain.prose(self.blank.masked, doc),
             "topics": explain.topics(self.blank.masked),
         }

@@ -119,8 +119,43 @@ def test_a_form_that_is_not_regenerated():
 def test_a_capital_at_the_start_of_the_sentence_still_regenerates():
     die = words(KATZE)["Die"]
 
-    assert die["forms"] == {"die": "standard"}
+    assert die["forms"] == {"Die": "standard"}
     assert die["regenerated"] is True
+    assert die["derivation"]["chosen"] == {"die": "standard"}, "the Derivation shows what the Rules give"
+
+
+# A capital from a name and from the polite Ihr, neither at the start of the sentence.
+CAPITALS = make_doc([
+    # word          lemma        pos      dep      head  morph
+    ("Die",         "der",       "DET",   "nk",    1,    "Case=Nom|Gender=Fem|Number=Sing"),
+    ("Katze",       "Katze",     "NOUN",  "sb",    2,    "Case=Nom|Gender=Fem|Number=Sing"),
+    ("sieht",       "sehen",     "VERB",  "ROOT",  2,    "Mood=Ind|Number=Sing|Person=3|Tense=Pres|VerbForm=Fin"),
+    ("mit",         "mit",       "ADP",   "mo",    2,    ""),
+    ("Ihrem",       "ihr",       "DET",   "nk",    6,    "Case=Dat|Gender=Neut|Number=Sing|Poss=Yes"),
+    ("Kleinen",     "klein",     "ADJ",   "nk",    6,    "Case=Dat|Degree=Pos|Gender=Neut|Number=Sing"),
+    ("Kind",        "Kind",      "NOUN",  "nk",    3,    "Case=Dat|Gender=Neut|Number=Sing"),
+    ("das",         "der",       "DET",   "nk",    8,    "Case=Acc|Gender=Neut|Number=Sing"),
+    ("Buch",        "Buch",      "NOUN",  "oa",    2,    "Case=Acc|Gender=Neut|Number=Sing"),
+    (".",           "--",        "PUNCT", "punct", 2,    ""),
+])
+
+
+def test_the_observed_form_is_exactly_one_of_the_candidates_and_correct_forms():
+    blanks = [piece for piece in sentence_json(CAPITALS, default_lexicon()) if isinstance(piece, dict)]
+
+    assert [b["observed"] for b in blanks] == ["Die", "Ihrem", "Kleinen", "das"]
+    for b in blanks:
+        assert b["observed"] in b["candidates"]
+        assert b["observed"] in b["correct"]
+        assert set(b["correct"]) <= set(b["candidates"])
+    kleinen = blanks[2]
+    assert kleinen["candidates"] == ["Kleiner", "Kleine", "Kleines", "Kleinen", "Kleinem"]
+    assert kleinen["lemma"] == "klein"
+    assert kleinen["explanation"][-1].startswith("Also: „kleinen“ = „klein“ + „-en“")
+
+    debug = words(CAPITALS)["Kleinen"]
+    assert debug["forms"] == debug["blank"]["correct"] == {"Kleinen": "standard"}
+    assert debug["blank"]["candidates"] == kleinen["candidates"]
 
 
 def test_every_word_has_a_blank_section():

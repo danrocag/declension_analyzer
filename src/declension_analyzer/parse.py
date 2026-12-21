@@ -24,8 +24,6 @@ NOUN_LIKE = frozenset({"NOUN", "PROPN"})
 VERBAL = frozenset({"VERB", "AUX"})
 #: Foreign material (TIGER FM, and XY for non-words, both X in spaCy), numbers and symbols.
 FOREIGN_NUMBER_SYMBOL = frozenset({"X", "NUM", "SYM"})
-#: Punctuation after which a word starts a sentence of its own: a colon, an opening quotation mark.
-OPENS_SENTENCE = frozenset({":", "„", "»", "‚", '"'})
 
 ARTIKELWORT = "Artikelwort"
 ADJEKTIV = "Adjektiv"
@@ -148,24 +146,17 @@ def phrase_words(noun):
     return [noun] + [t for t in noun.children if role(t) in (ARTIKELWORT, ADJEKTIV)]
 
 
-def matches(tok, forms) -> bool:
-    """Whether tok's observed form is among forms. At the start of a sentence, in lower case too."""
-    if tok.text in forms:
-        return True
-    return _starts_sentence(tok) and tok.text[:1].lower() + tok.text[1:] in forms
+def as_written(tok, form: str) -> str:
+    """form with tok's capital: the Rules give forms in lower case, but a sentence start or a name has a capital.
 
-
-def _starts_sentence(tok) -> bool:
-    """Whether tok is the first word of its sentence, or follows a colon or an opening quotation mark.
-
-    Opening quotes and brackets before the first word don't count: spaCy marks them as the start.
+    It only ever adds a capital: a form that has its own (Kieler) keeps it.
     """
-    before = tok.i - 1
-    while before >= tok.sent.start and tok.doc[before].is_punct:
-        if tok.doc[before].text in OPENS_SENTENCE:
-            return True
-        before -= 1
-    return before < tok.sent.start
+    return form[:1].upper() + form[1:] if tok.text[:1].isupper() else form
+
+
+def matches(tok, forms) -> bool:
+    """Whether tok's observed form is among forms, once they have its capital."""
+    return any(tok.text == as_written(tok, form) for form in forms)
 
 
 # --- Helpers for the sentence pre-filter -------------------------------------------------------

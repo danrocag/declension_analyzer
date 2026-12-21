@@ -79,44 +79,28 @@ def test_the_parsers_reading_uses_german_value_names():
     assert parse.kasus(PUNKT) is None
 
 
-def test_an_observed_form_at_the_start_of_a_sentence_matches_in_lower_case():
+def test_an_observed_form_matches_whatever_its_capital_comes_from():
     doc = make_doc([
-        # word     lemma    pos     dep     head  morph
-        ("Die",    "der",   "DET",  "nk",   1,    "Case=Nom|Gender=Fem|Number=Sing"),
-        ("Katze",  "Katze", "NOUN", "sb",   2,    "Case=Nom|Gender=Fem|Number=Sing"),
-        ("sieht",  "sehen", "VERB", "ROOT", 2,    ""),
-        ("Die",    "der",   "DET",  "nk",   4,    "Case=Acc|Gender=Fem|Number=Sing"),
-        ("Maus",   "Maus",  "NOUN", "oa",   2,    "Case=Acc|Gender=Fem|Number=Sing"),
+        # word           lemma         pos     dep     head  morph
+        ("Die",          "der",        "DET",  "nk",   2,    "Case=Nom|Number=Plur"),
+        ("Vereinigten",  "vereinigt",  "ADJ",  "nk",   2,    "Case=Nom|Degree=Pos|Number=Plur"),
+        ("Staaten",      "Staat",      "NOUN", "sb",   3,    "Case=Nom|Gender=Masc|Number=Plur"),
+        ("grenzen",      "grenzen",    "VERB", "ROOT", 3,    ""),
     ])
 
     assert parse.matches(doc[0], {"die": "standard"})
-    assert not parse.matches(doc[3], {"die": "standard"})  # not at the start
-    assert parse.matches(doc[1], {"Katze": "standard"})
+    assert parse.matches(doc[1], {"vereinigten": "standard"})
+    assert parse.matches(doc[2], {"Staaten": "standard"})
+    assert not parse.matches(doc[1], {"vereinigte": "standard"})
+    assert not parse.matches(doc[3], {"Grenzen": "standard"})  # a capital is never taken away
 
 
-def test_a_word_after_an_opening_quote_or_bracket_starts_the_sentence():
+def test_as_written_only_adds_a_capital():
     doc = make_doc([
-        # word     lemma    pos      dep      head  morph
-        ("„",      "„",     "PUNCT", "punct", 3,    ""),
-        ("Der",    "der",   "DET",   "nk",    2,    "Case=Nom|Gender=Masc|Number=Sing"),
-        ("Hund",   "Hund",  "NOUN",  "sb",    3,    "Case=Nom|Gender=Masc|Number=Sing"),
-        ("schläft", "schlafen", "VERB", "ROOT", 3,  ""),
+        ("Alte", "alt", "ADJ", "nk", 1, ""),
+        ("haus", "haus", "NOUN", "ROOT", 1, ""),
     ])
 
-    assert parse.matches(doc[1], {"der": "standard"})
-
-
-def test_a_quoted_sentence_after_a_colon_starts_with_a_capital():
-    doc = make_doc([
-        # word      lemma      pos      dep      head  morph
-        ("Er",      "er",      "PRON",  "sb",    1,    ""),
-        ("sagte",   "sagen",   "VERB",  "ROOT",  1,    ""),
-        (":",       ":",       "PUNCT", "punct", 1,    ""),
-        ("„",       "„",       "PUNCT", "punct", 6,    ""),
-        ("Der",     "der",     "DET",   "nk",    5,    "Case=Nom|Gender=Masc|Number=Sing"),
-        ("Hund",    "Hund",    "NOUN",  "sb",    6,    "Case=Nom|Gender=Masc|Number=Sing"),
-        ("schläft", "schlafen", "VERB", "oc",    1,    ""),
-    ])
-
-    assert parse.matches(doc[4], {"der": "standard"})
-
+    assert parse.as_written(doc[0], "alter") == "Alter"
+    assert parse.as_written(doc[1], "alter") == "alter"
+    assert parse.as_written(doc[1], "Kieler") == "Kieler"

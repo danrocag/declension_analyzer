@@ -75,7 +75,7 @@ def test_analyse_article_lists_the_sentences_with_a_blank_and_counts_the_others(
     assert (article["title"], article["origin"]) == ("Katze", "Wikipedia")
     (sentence,) = article["sentences"]
     die, rest = sentence
-    assert (die["observed"], die["correct"]) == ("Die", {"die": "standard"})
+    assert (die["observed"], die["correct"]) == ("Die", {"Die": "standard"})
     assert rest == " Katze schläft ."
     assert article["rejected"] == {"too short": 1, "no Blank": 1}
 
@@ -86,7 +86,7 @@ def test_analyse_article_in_debug_lists_every_sentence_that_passes():
     assert set(article) == {"title", "origin", "sentences", "rejected"}, "a debug dump has no format_version"
     assert [s["text"] for s in article["sentences"]] == ["Die Katze schläft .", "Sie sieht ihn ."]
     die = article["sentences"][0]["words"][0]
-    assert (die["token"], die["observed"], die["forms"]) == (0, "Die", {"die": "standard"})
+    assert (die["token"], die["observed"], die["forms"]) == (0, "Die", {"Die": "standard"})
     assert set(die) >= {"explanation", "derivation", "blank"}
     assert article["rejected"] == {"too short": 1}
 
