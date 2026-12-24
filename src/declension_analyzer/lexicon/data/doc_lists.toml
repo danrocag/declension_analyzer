@@ -62,6 +62,7 @@ zwischen      = { value = "wechsel",   duden = "↑895ff" }
 # Closed: the adjectives that never inflect, so their one form is the lemma.
 # ↑466: colour adjectives, many of them from nouns, and other adjectives in a full vowel.
 # ↑467: -er derivatives of place names, the Duden's examples (one token each) and Berliner.
+# ↑468: the decades (die achtziger Jahre). parse.DEKADEN names them too, to keep their lemma as it is.
 [invariable_adjective]
 orange                = { value = true, duden = "↑466" }
 lila                  = { value = true, duden = "↑466" }
@@ -88,3 +89,11 @@ dresdener             = { value = true, duden = "↑467" }
 dresdner              = { value = true, duden = "↑467" }
 "wernigeröder"        = { value = true, duden = "↑467" }
 ebenroder             = { value = true, duden = "↑467" }
+zwanziger             = { value = true, duden = "↑468" }
+"dreißiger"           = { value = true, duden = "↑468" }
+vierziger             = { value = true, duden = "↑468" }
+"fünfziger"           = { value = true, duden = "↑468" }
+sechziger             = { value = true, duden = "↑468" }
+siebziger             = { value = true, duden = "↑468" }
+achtziger             = { value = true, duden = "↑468" }
+neunziger             = { value = true, duden = "↑468" }

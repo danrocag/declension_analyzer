@@ -55,19 +55,25 @@ ADJEKTIVSTAMM_ER_NACH_DIPHTHONG = Subrule("adjektivstamm/er-nach-diphthong", "�
                                           "{value:stamm}.")  # fmt: skip
 ADJEKTIVSTAMM_STAMM_E = Subrule("adjektivstamm/stamm-e", "↑487",
                                 "Das „e“ am Ende von {lemma:zitat} verschmilzt mit der Endung: {value:stamm}.")  # fmt: skip
-#: An empty template: the form's own line already shows the stem.
-ADJEKTIVSTAMM_UNVERAENDERT = Subrule("adjektivstamm/unveraendert", "↑493", "")
+OHNE_ENDUNG, MIT_ENDUNG = "ohne Endung", "mit Endung"
+#: No line for a lemma without an ending: the form's own line already shows the stem.
+ADJEKTIVSTAMM_UNVERAENDERT = Subrule("adjektivstamm/unveraendert", "↑493", {
+    OHNE_ENDUNG: "",
+    MIT_ENDUNG: "Der Stamm von {lemma:zitat} ist {value:stamm}.",
+}, by="lemma_form")  # fmt: skip
 
 
 @rule(Adjektivstamm)
 def adjektivstamm(q, ctx):
     adj = ctx.doc[q.tok]
     degree = ctx.fact(parse.degree(adj))
-    lemma = ctx.fact(parse.lemma(adj)).lower()
+    lemma = _ohne_satzanfang(ctx.fact(parse.lemma(adj)))
     if degree is None:
         ctx.undetermined(UndeterminedKind.EVIDENCE, f"the parser gives {lemma} no degree")
     if degree != POSITIV:
         ctx.undetermined(UndeterminedKind.RULE, f"no Subrule for the {degree} yet")
+    if stamm := ctx.fact(parse.stem(adj)):
+        return ctx.decide(stamm, ADJEKTIVSTAMM_UNVERAENDERT, lemma=lemma, lemma_form=MIT_ENDUNG)
     if lemma == "hoch":
         return ctx.decide("hoh", ADJEKTIVSTAMM_HOCH, lemma=lemma)
     if _unbetontes_el(lemma):
@@ -77,10 +83,10 @@ def adjektivstamm(q, ctx):
                           lemma=lemma)  # fmt: skip
     if lemma.endswith("e"):
         return ctx.decide(lemma[:-1], ADJEKTIVSTAMM_STAMM_E, lemma=lemma)
-    ctx.decide(lemma, ADJEKTIVSTAMM_UNVERAENDERT, lemma=lemma)
+    ctx.decide(lemma, ADJEKTIVSTAMM_UNVERAENDERT, lemma=lemma, lemma_form=OHNE_ENDUNG)
 
 
-ADJEKTIVFORM_UNVERAENDERLICH = Subrule("adjektivform/unveraenderlich", "↑466–467",
+ADJEKTIVFORM_UNVERAENDERLICH = Subrule("adjektivform/unveraenderlich", "↑466–468",
                                        "{lemma:zitat} wird nie dekliniert. Also: {value:zitat}.")  # fmt: skip
 ADJEKTIVFORM_ENDUNG = Subrule("adjektivform/endung", "↑489, ↑490",
                               "Also: {value:zitat} = {stamm:zitat} + {endung:endung} ({flexion:flexion} Endung, "
@@ -100,6 +106,11 @@ def adjektivform(q, ctx):
     forms = {stamm + endung: "standard" for stamm in staemme for endung in endungen.values()}
     ctx.decide(forms, ADJEKTIVFORM_ENDUNG, stamm=tuple(staemme), flexion=tuple(endungen),
                endung=tuple(endungen.values()), kasus=cell.kasus, spalte=cell.spalte)  # fmt: skip
+
+
+def _ohne_satzanfang(lemma: str) -> str:
+    """The lemma in lower case, unless it has a capital after its first letter (US-amerikanisch, Gelb-Rot)."""
+    return lemma if any(ch.isupper() for ch in lemma[1:]) else lemma.lower()
 
 
 def _unbetontes_el(lemma: str) -> bool:

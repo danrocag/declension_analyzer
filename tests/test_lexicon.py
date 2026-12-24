@@ -58,7 +58,7 @@ def test_the_closed_facts():
     assert CLOSED == {
         "weak_masculine": "↑329–332",
         "mixed_noun": "↑337–340",
-        "invariable_adjective": "↑466–467",
+        "invariable_adjective": "↑466–468",
         "fixed_phrase_dativ_e": "↑317",
         "schwankung_after": "↑1526",
     }
@@ -77,7 +77,7 @@ def test_a_closed_fact_that_no_source_knows_is_false_with_the_lists_citation():
     )] == [
         ("weak_masculine(Präsident) [not in the doc lists, ↑329–332]", False, Source.LEXICON, 2),
         ("mixed_noun(Präsident) [not in the doc lists, ↑337–340]", False, Source.LEXICON, 2),
-        ("invariable_adjective(der) [not in the doc lists, ↑466–467]", False, Source.LEXICON, 1),
+        ("invariable_adjective(der) [not in the doc lists, ↑466–468]", False, Source.LEXICON, 1),
         ("fixed_phrase_dativ_e(mit Präsident) [not in the doc lists, ↑317]", False, Source.LEXICON, 2),
         ("schwankung_after(der Plural) [not in the doc lists, ↑1526]", False, Source.LEXICON, 1),
     ]  # fmt: skip
@@ -191,5 +191,5 @@ def test_every_entry_of_the_doc_lists_carries_its_duden_citation():
         tables = tomllib.load(f)
 
     entries = [(table, lemma, entry) for table, rows in tables.items() for lemma, entry in rows.items()]
-    assert len(entries) == 13 + 29 + 1 + 25  # Artikelwörter, prepositions, ↑1526, invariable adjectives
+    assert len(entries) == 13 + 29 + 1 + 33  # Artikelwörter, prepositions, ↑1526, invariable adjectives
     assert [(table, lemma) for table, lemma, entry in entries if not entry["duden"].startswith("↑")] == []

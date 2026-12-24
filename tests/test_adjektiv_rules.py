@@ -113,7 +113,9 @@ DUNKLER = subjekt(("Ein", "ein"), ("dunkler", "dunkel"), ("Wald", "Wald"), SG_MA
 TEURES = subjekt(("Ein", "ein"), ("teures", "teuer"), ("Kleid", "Kleid"), SG_NEUTR)
 MUEDEN = subjekt(("Die", "der"), ("müden", "müde"), ("Kinder", "Kind"), "Case=Nom|Gender=Neut|Number=Plur")
 LILA = subjekt(("Ein", "ein"), ("lila", "lila"), ("Kleid", "Kleid"), SG_NEUTR)
+ERSTE = subjekt(("Der", "der"), ("erste", "erster"), ("Zug", "Zug"), SG_MASK)
 KIELER = subjekt(("Die", "der"), ("Kieler", "Kieler"), ("Innenstadt", "Innenstadt"), SG_FEM)
+ACHTZIGER = subjekt(("Die", "der"), ("achtziger", "achtziger"), ("Jahre", "Jahr"), "Case=Nom|Gender=Neut|Number=Plur")
 
 
 def derive(doc, q, **kwargs):
@@ -177,7 +179,7 @@ def test_adjektivstamm_unveraendert():
 
     assert d.chosen == {"klein": "standard"}
     assert d.subrule.id == "adjektivstamm/unveraendert"
-    assert d.params == {"lemma": "klein"}
+    assert d.params == {"lemma": "klein", "lemma_form": "ohne Endung"}
 
 
 def test_a_comparative_is_undetermined():
@@ -255,6 +257,36 @@ def test_a_stem_ending_in_a_diphthong_without_er_is_unchanged(adj, lemma):
     assert derive(doc, Adjektivform(ADJ)).chosen == {adj: "standard"}
 
 
+# ↑493
+def test_a_lemma_with_an_ending_loses_it_before_the_ending_of_the_cell():
+    d = derive(ERSTE, Adjektivstamm(ADJ))
+
+    assert d.chosen == {"erst": "standard"}
+    assert d.subrule.id == "adjektivstamm/unveraendert"  # no topic of its own: a new one would change the format
+    assert d.params == {"lemma": "erste", "lemma_form": "mit Endung"}
+    assert derive(ERSTE, Adjektivform(ADJ)).chosen == {"erste": "standard"}
+
+
+def test_the_candidate_forms_of_a_lemma_with_an_ending():
+    blank = check_blanks(ERSTE, [ADJ], LEXICON)[0].blank
+
+    assert blank.candidates == ["erster", "erste", "erstes", "ersten", "erstem"]
+
+
+@pytest.mark.parametrize("adj, lemma, form", [
+    ("US-amerikanische", "US-amerikanisch", "US-amerikanische"),
+    ("Gelb-Rote", "Gelb-Rot", "Gelb-Rote"),
+    ("Rote", "Rot", "rote"),  # a capital at the start alone is the sentence's or the name's, not the stem's
+])  # fmt: skip
+def test_capitals_inside_the_lemma_are_kept(adj, lemma, form):
+    doc = subjekt(("Die", "der"), (adj, lemma), ("Karte", "Karte"), SG_FEM)
+
+    word = {w.token.i: w for w in analyze(doc, LEXICON)}[ADJ]
+
+    assert word.derivation.chosen == {form: "standard"}
+    assert word.regenerated
+
+
 # --- Adjektivform ------------------------------------------------------------------------------
 
 
@@ -320,10 +352,11 @@ def test_after_kein_the_adjective_is_strong_only_where_kein_has_no_ending(kasus,
     assert d.chosen == {form: "standard"}
 
 
-# ↑466–467
+# ↑466–468
 @pytest.mark.parametrize("doc, form, duden", [
     (LILA, "lila", "↑466"),  # a colour adjective
     (KIELER, "Kieler", "↑467"),  # a place-name derivative keeps its capital
+    (ACHTZIGER, "achtziger", "↑468"),  # a decade
 ])  # fmt: skip
 def test_adjektivform_unveraenderlich(doc, form, duden):
     d = derive(doc, Adjektivform(ADJ))
@@ -350,6 +383,7 @@ def test_adjektivform_unveraenderlich(doc, form, duden):
     (HOHE, Adjektivstamm(ADJ), "„hoch“ wird vor einer Endung zu „hoh-“."),
     (DUNKLER, Adjektivstamm(ADJ), "„dunkel“ verliert vor einer Endung das „e“: „dunkl-“."),
     (TEURES, Adjektivstamm(ADJ), "„teuer“ kann vor einer Endung das „e“ verlieren: „teur-“ oder „teuer-“."),
+    (ERSTE, Adjektivstamm(ADJ), "Der Stamm von „erste“ ist „erst-“."),
     (MUEDEN, Adjektivstamm(ADJ), "Das „e“ am Ende von „müde“ verschmilzt mit der Endung: „müd-“."),
 ])  # fmt: skip
 def test_the_explanation_of_each_subrule(doc, q, line):
@@ -404,6 +438,28 @@ def test_the_adjective_is_regenerated_and_can_be_a_blank_in_a_real_parse(sentenc
     assert flexion in [d.subrule.id for d in word.derivation.walk() if d.subrule]
     assert word.blank.suitable, word.blank.reasons
     assert word.blank.correct == forms
+
+
+@pytest.mark.model
+@pytest.mark.parametrize("sentence, i, forms, lemma", [
+    ("Der erste Zug fährt nach Berlin.", 1, {"erste": "standard"}, "erste"),
+    ("Er hilft dem anderen Kind.", 3, {"anderen": "standard"}, "andere"),
+    ("Das ist ein besonderer Tag.", 3, {"besonderer": "standard"}, "besondere"),
+])  # fmt: skip
+def test_an_adjective_whose_lemma_has_an_ending_can_be_a_blank_in_a_real_parse(sentence, i, forms, lemma):
+    word = analysed(sentence)[i]
+
+    assert word.derivation.chosen == forms
+    assert word.blank.suitable, word.blank.reasons
+    assert word.to_exercise_json()["lemma"] == lemma
+
+
+@pytest.mark.model
+def test_an_ordinal_in_digits_is_no_declined_word_in_a_real_parse():
+    words = analysed("Das Haus stammt aus dem 19. Jahrhundert.")
+
+    assert 5 not in words
+    assert words[4].blank.suitable, words[4].blank.reasons
 
 
 @pytest.mark.model

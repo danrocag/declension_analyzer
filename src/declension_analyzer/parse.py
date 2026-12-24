@@ -25,6 +25,13 @@ VERBAL = frozenset({"VERB", "AUX"})
 #: Foreign material (TIGER FM, and XY for non-words, both X in spaCy), numbers and symbols.
 FOREIGN_NUMBER_SYMBOL = frozenset({"X", "NUM", "SYM"})
 
+#: The endings an attributive adjective can carry.
+ADJEKTIV_ENDUNGEN = ("e", "en", "em", "er", "es")
+#: The decades (die achtziger Jahre, ↑468): they never inflect, so their -er is no ending.
+DEKADEN = frozenset({
+    "zwanziger", "dreißiger", "vierziger", "fünfziger", "sechziger", "siebziger", "achtziger", "neunziger",
+})  # fmt: skip
+
 ARTIKELWORT = "Artikelwort"
 ADJEKTIV = "Adjektiv"
 SUBSTANTIV = "Substantiv"
@@ -47,7 +54,15 @@ def _morph(tok, feature, names, query, source):
 
 
 def lemma(tok):
-    return _premise("lemma", tok, tok.lemma_, Source.GIVEN)
+    """The lemma. An adjective whose spaCy lemma has an ending (see stem) gets its form in -e: erste, andere."""
+    stamm = _stem_of_inflected_lemma(tok)
+    return _premise("lemma", tok, tok.lemma_ if stamm is None else stamm + "e", Source.GIVEN)
+
+
+def stem(adj):
+    """The adjective's stem if spaCy's lemma has an ending (erster → erst), or None if the lemma has none."""
+    stamm = _stem_of_inflected_lemma(adj)
+    return None if stamm is None else _premise("stem", adj, stamm, Source.GIVEN)
 
 
 def degree(tok):
@@ -125,13 +140,35 @@ def clause_of(tok):
 # --- Helpers that are not facts ----------------------------------------------------------------
 
 
+def _stem_of_inflected_lemma(tok) -> str | None:
+    """The stem of an attributive adjective whose spaCy lemma is a form in -er, or None for any other lemma.
+
+    spaCy gives erster, anderer or letzter, which have no form without an ending, and sometimes a form
+    like rigider. The word as written tells such an -er from one that belongs to the stem: ersten is
+    erst + en, but sicheres is not sich + es, nor teuren teu + en. A lemma with a capital is kept,
+    since Wiener (invariable) and Kleiner look the same.
+    """
+    lemma_ = tok.lemma_
+    if role(tok) != ADJEKTIV or not lemma_.endswith("er") or lemma_ in DEKADEN:
+        return None
+    stamm = lemma_[:-2]
+    if not stamm.replace("-", "").isalpha():  # 1980er
+        return None
+    if lemma_[0].isupper() or tok.text.lower() not in {stamm + endung for endung in ADJEKTIV_ENDUNGEN}:
+        return None
+    return stamm
+
+
 def role(tok):
-    """Which kind of declined word tok is, or None."""
+    """Which kind of declined word tok is, or None.
+
+    An ordinal or another number in digits (19.) has none: its ending is not written.
+    """
     in_phrase = tok.dep_ == "nk" and tok.head.pos_ in NOUN_LIKE
     if tok.pos_ == "DET" and in_phrase:
         return ARTIKELWORT
     if tok.pos_ == "ADJ" and in_phrase:
-        return ADJEKTIV
+        return ADJEKTIV if any(ch.isalpha() for ch in tok.text) else None
     if tok.pos_ == "NOUN":
         return SUBSTANTIV
     if tok.pos_ == "PROPN":

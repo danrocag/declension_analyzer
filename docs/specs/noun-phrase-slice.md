@@ -107,7 +107,8 @@ This is the only module that knows spaCy's labels: TIGER dependency labels and t
 
 | Query | Value | Source |
 |---|---|---|
-| `lemma(tok)` | lemma | `GIVEN` |
+| `lemma(tok)` | lemma; for an adjective whose spaCy lemma has an ending (*erster*), its form in *-e* (*erste*) | `GIVEN` |
+| `stem(adj)` | the stem of such an adjective (*erst*), or none if spaCy's lemma has no ending | `GIVEN` |
 | `degree(tok)` | Positiv / Komparativ / Superlativ | `GIVEN` |
 | `observed_form(tok)` | text | `OBSERVED_FORM` |
 | `kasus(tok)`, `numerus(tok)`, `genus(tok)` | German value names (`Dativ`, `Plural`, `Neutrum`) | `PARSE_MORPH` |
@@ -121,7 +122,9 @@ This is the only module that knows spaCy's labels: TIGER dependency labels and t
 Two helpers don't return Premises:
 
 - `phrase_words(noun)`: the noun first, then its `nk` Artikelwörter and adjectives from left to right.
-- `role(tok)`: one of `Artikelwort` (DET, `nk` under a noun), `Adjektiv` (ADJ, `nk` under a noun), `Substantiv` (NOUN), `Eigenname` (PROPN), `Pronomen` (PRON), or none.
+- `role(tok)`: one of `Artikelwort` (DET, `nk` under a noun), `Adjektiv` (ADJ, `nk` under a noun, with at least one letter: *19.* shows no ending), `Substantiv` (NOUN), `Eigenname` (PROPN), `Pronomen` (PRON), or none.
+
+spaCy gives some adjectives a lemma in *-er* that already has an ending: *erster, anderer, letzter*, which have no form without one, and sometimes *rigider*. The word as written tells: if the lemma without *-er* plus an ending (*-e, -en, -em, -er, -es*) is the word, the *-er* is an ending (*erst-en*), otherwise it belongs to the stem (*sicher-es*, *teur-en*). Lemmas with a capital are kept (*Wiener* and *Kleiner* look the same), and so are the decades (*achtziger*, ↑468).
 
 The Rules give forms in lower case (except a word with its own capital, such as *Kieler*). `as_written(tok, form)` gives a form the capital of the observed word, wherever that comes from: the start of a sentence, a name (*die Vereinigten Staaten*) or the polite *Ihr*. An observed form matches a regenerated form if the two are equal once the regenerated one is as written.
 
@@ -146,7 +149,7 @@ The Rules give forms in lower case (except a word with its own capital, such as 
 | `artikelwort_type(art)` | — | `der`, `dieser` type, `ein` type (lists in Scope) | — |
 | `preposition_case(prep)` | — | fixed-case prepositions → Kasus (*mit, aus, bei, nach, seit, von, zu, gegenüber* → Dativ; *durch, für, gegen, ohne, um* → Akkusativ; *wegen, während, trotz, statt, anstatt, innerhalb, außerhalb* → Genitiv); Wechselpräpositionen (*in, an, auf, über, unter, vor, hinter, neben, zwischen*) → `wechsel` | — |
 | `fixed_phrase_dativ_e(prep, noun)` | ↑317 | *zu/nach Hause, bei Tage, zu Felde, im Grunde …* (↑317) | — |
-| `invariable_adjective(adj)` | ↑466–467 | *lila, rosa, orange, prima …*, *-er* place-name derivatives (↑466–467) | — |
+| `invariable_adjective(adj)` | ↑466–468 | *lila, rosa, orange, prima …*, *-er* place-name derivatives, the decades (*achtziger*) (↑466–468) | — |
 | `schwankung_after(art, numerus)` | ↑1526 | the ↑1526 table; in this slice *mancher* in the Plural | — |
 
 ### Questions and their Rules
@@ -161,8 +164,8 @@ Each Rule tries its Subrules from the top, and the first one that applies decide
 | **HatEndung**(art): does it carry an ending in its cell? | 1. `hat-endung/d-und-dieser-typ` ↑355: always. 2. `hat-endung/ein-typ-endungslos` ↑355, ↑448: Nom Sg Mask, Nom/Akk Sg Neutr. 3. `hat-endung/ein-typ` ↑355, ↑448. 4. Undetermined (rule). |
 | **Artikelwortform**(art) | 1. `artikelwortform/der` ↑384: table. 2. `artikelwortform/dieser-typ` ↑355: stem + *dieser* endings. 3. `artikelwortform/ein-ohne-plural` ↑441: *ein* in the Plural → no form. 4. `artikelwortform/ein-typ` ↑355, ↑447: lemma + *ein*-type endings. 5. Undetermined (rule). |
 | **Adjektivflexion**(adj): stark or schwach? | 1. `adjektivflexion/schwankung` ↑1526: both. 2. `adjektivflexion/ohne-artikelwort` ↑1518: stark. 3. `adjektivflexion/artikelwort-mit-endung` ↑1518: schwach. 4. `adjektivflexion/artikelwort-ohne-endung` ↑1521: stark. |
-| **Adjektivstamm**(adj) | 0. No degree in the parse → Undetermined (evidence); degree ≠ Positiv → Undetermined (rule). 1. `adjektivstamm/hoch` ↑495: *hoh-*. 2. `adjektivstamm/el-tilgung` ↑494: *dunkel → dunkl-*. 3. `adjektivstamm/er-nach-diphthong` ↑494: *teur-* and *teuer-*, both standard. 4. `adjektivstamm/stamm-e` ↑487: *müde → müd-*. 5. `adjektivstamm/unveraendert` ↑493. |
-| **Adjektivform**(adj) | 1. `adjektivform/unveraenderlich` ↑466–467: invariable → the lemma. 2. `adjektivform/endung` ↑489, ↑490: each stem × each chosen Adjektivflexion, ending from the strong/weak table. |
+| **Adjektivstamm**(adj) | 0. No degree in the parse → Undetermined (evidence); degree ≠ Positiv → Undetermined (rule). 1. `adjektivstamm/hoch` ↑495: *hoh-*. 2. `adjektivstamm/el-tilgung` ↑494: *dunkel → dunkl-*. 3. `adjektivstamm/er-nach-diphthong` ↑494: *teur-* and *teuer-*, both standard. 4. `adjektivstamm/stamm-e` ↑487: *müde → müd-*. 5. `adjektivstamm/unveraendert` ↑493; also, before 1, the stem of a lemma with an ending (*erste → erst-*). |
+| **Adjektivform**(adj) | 1. `adjektivform/unveraenderlich` ↑466–468: invariable → the lemma. 2. `adjektivform/endung` ↑489, ↑490: each stem × each chosen Adjektivflexion, ending from the strong/weak table. |
 | **Flexionsklasse**(noun) | 1. `flexionsklasse/K5-plural` ↑299 → V. 2. Mixed noun (↑337–340) → Undetermined (rule). 3. `flexionsklasse/K4-schwach` ↑299, ↑329: Maskulinum and weak in the Lexicon → IV. 4. `flexionsklasse/K1-femininum` ↑299 → I. 5. `flexionsklasse/K2-maskulinum-neutrum` ↑299 → II. |
 | **GenitivEndung**(noun): *-es* or *-s*? | 1. `genitiv-endung/s-laut` ↑302: *-s, -ß, -x, -z* → *-es*. 2. `genitiv-endung/sch-st` ↑303: *-sch, -st* → both. 3. `genitiv-endung/unbetont` ↑306: *-el, -en, -em, -er, -lein, -ling, -ig, -ing* → *-s*. 4. `genitiv-endung/vokal` ↑305 → *-s*. 5. `genitiv-endung/beide` ↑304 → both. |
 | **Substantivform**(noun) | I: `substantivform/I` ↑298: the lemma. II: `substantivform/II-genitiv` ↑300; in the Dativ `substantivform/II-dativ-e-feste-wendung` ↑317, then `substantivform/II-dativ-e-optional` ↑317–319 (a declined word precedes and the noun can take *-es*: lemma standard, lemma + *e* marked), else `substantivform/II-ohne-endung` ↑298. IV: `substantivform/IV` ↑328: *-(e)n* except in the Nominativ Singular. V: `substantivform/V-lexikon` ↑341–342: plural from the Lexicon, plus *-n* in the Dativ unless it ends in *-n* or *-s*; otherwise `substantivform/V-aus-dem-satz`: the observed form (fallback; Undetermined (lexicon) when hidden). |
@@ -249,7 +252,7 @@ The lines, by Subrule ("—": no line):
 | `adjektivstamm/el-tilgung` | „dunkel“ verliert vor einer Endung das „e“: „dunkl-“. |
 | `adjektivstamm/er-nach-diphthong` | „teuer“ kann vor einer Endung das „e“ verlieren: „teur-“ oder „teuer-“. |
 | `adjektivstamm/stamm-e` | Das „e“ am Ende von „leise“ verschmilzt mit der Endung: „leis-“. |
-| `adjektivstamm/unveraendert` | — |
+| `adjektivstamm/unveraendert` | — For a lemma with an ending: Der Stamm von „erste“ ist „erst-“. |
 | `adjektivform/endung` | Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular maskulin). |
 | `adjektivform/unveraenderlich` | „lila“ wird nie dekliniert. Also: „lila“. |
 | `artikelwortform/der` | Also: „dem“ = bestimmter Artikel, Dativ Singular maskulin. |

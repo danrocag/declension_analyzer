@@ -27,7 +27,7 @@ from declension_analyzer.lexicon.spacy_source import SpacySource
 CLOSED = {
     "weak_masculine": "↑329–332",
     "mixed_noun": "↑337–340",
-    "invariable_adjective": "↑466–467",
+    "invariable_adjective": "↑466–468",
     "fixed_phrase_dativ_e": "↑317",
     "schwankung_after": "↑1526",
 }
@@ -68,7 +68,7 @@ class Lexicon:
         return self._ask("fixed_phrase_dativ_e", prep, noun)
 
     def invariable_adjective(self, adj: Token) -> Premise | None:
-        """Whether the adjective never inflects, like lila (↑466–467). Closed."""
+        """Whether the adjective never inflects, like lila (↑466–468). Closed."""
         return self._ask("invariable_adjective", adj)
 
     def schwankung_after(self, art: Token, numerus: str) -> Premise | None:

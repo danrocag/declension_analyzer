@@ -1,4 +1,5 @@
 """The query module's queries and helpers that later Rules rely on, on a hand-built parse."""
+import pytest
 from helpers import make_doc
 
 from declension_analyzer import parse
@@ -104,3 +105,63 @@ def test_as_written_only_adds_a_capital():
     assert parse.as_written(doc[0], "alter") == "Alter"
     assert parse.as_written(doc[1], "alter") == "alter"
     assert parse.as_written(doc[1], "Kieler") == "Kieler"
+
+
+# --- Lemmas that spaCy gives with an ending ----------------------------------------------------
+
+
+def adjective(text, lemma, noun="Tag"):
+    """An attributive adjective before its noun."""
+    return make_doc([(text, lemma, "ADJ", "nk", 1, "Degree=Pos"), (noun, noun, "NOUN", "ROOT", 1, "")])[0]
+
+
+@pytest.mark.parametrize("text, spacy_lemma, stem, lemma", [
+    ("ersten", "erster", "erst", "erste"),
+    ("erster", "erster", "erst", "erste"),  # the text can be the lemma itself
+    ("Zweiten", "zweiter", "zweit", "zweite"),  # a capital in the text only
+    ("anderem", "anderer", "ander", "andere"),
+    ("besonderes", "besonderer", "besonder", "besondere"),
+    ("rigide", "rigider", "rigid", "rigide"),
+])  # fmt: skip
+def test_a_lemma_with_an_ending_gives_the_stem_and_the_form_in_e(text, spacy_lemma, stem, lemma):
+    adj = adjective(text, spacy_lemma)
+
+    assert (parse.stem(adj).value, parse.stem(adj).source) == (stem, Source.GIVEN)
+    assert (parse.lemma(adj).value, parse.lemma(adj).source) == (lemma, Source.GIVEN)
+
+
+@pytest.mark.parametrize("text, lemma", [
+    ("sicheres", "sicher"), ("schwerer", "schwer"), ("teuren", "teuer"), ("teueren", "teuer"), ("saure", "sauer"),
+    ("bitterer", "bitter"),
+    ("andern", "anderer"),  # a shortened ending: not covered
+    ("kleinen", "klein"),
+    ("Wiener", "Wiener"), ("Kleiner", "Kleiner"),  # with a capital the two look the same
+    ("achtziger", "achtziger"), ("1980er", "1980er"),  # decades never inflect
+])  # fmt: skip
+def test_any_other_lemma_is_kept(text, lemma):
+    adj = adjective(text, lemma)
+
+    assert parse.stem(adj) is None
+    assert parse.lemma(adj).value == lemma
+
+
+def test_only_an_adjective_has_its_lemma_corrected():
+    dieser = make_doc([("diese", "dieser", "DET", "nk", 1, ""), ("Frau", "Frau", "NOUN", "ROOT", 1, "")])[0]
+
+    assert parse.stem(dieser) is None
+    assert parse.lemma(dieser).value == "dieser"
+
+
+# --- Numbers written in digits -----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["19.", "9./10.", "2–5", "1.193.400"])
+def test_a_number_in_digits_shows_no_ending_so_it_has_no_role(text):
+    number = adjective(text, text)
+
+    assert parse.role(number) is None
+    assert parse.phrase_words(number.head) == [number.head]
+
+
+def test_an_adjective_with_digits_and_letters_keeps_its_role():
+    assert parse.role(adjective("30-jährigen", "30-jährig")) == "Adjektiv"
