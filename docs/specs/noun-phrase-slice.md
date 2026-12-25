@@ -30,7 +30,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 - Rules for Artikelwörter (*der*; *dieser, jener, jeder, welcher, mancher, solcher*; *ein, kein, mein, dein, sein, ihr*).
 - Rules for attributive adjectives in the positive.
 - Rules for nouns of Flexionsklassen I, II, IV and V.
-- Regenerate-and-compare, including the clause rule.
+- Regenerate-and-compare, including the clause rule and the phrase rule.
 - Suitability by masking, Candidate forms, several Blanks in one exercise, and choosing each sentence's Exercise.
 - Explanations, in German for the learner, and JSON output.
 - The sentence pre-filter.
@@ -60,7 +60,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 ```
  sentence ──spaCy──► pre-filter ──► for each declined word:
                                        1. full Derivation  (nothing hidden)    → forms, check
-                                       2. clause rule      (mismatches spread)
+                                       2. clause and phrase rules (mismatches spread)
                                        3. masked Derivation (the word hidden)  → Suitability, learner's explanation
                                        4. Candidate forms  (masked, every cell forced)
                                        5.–6. Suitability, correct forms and Distractors
@@ -193,6 +193,8 @@ For each sentence that passes the pre-filter:
    | Kind | Form Question | Cells |
    |---|---|---|
    | Artikelwort | `Artikelwortform` | each Kasus × Maskulinum, Femininum, Neutrum, Plural (16) |
+
+   **Phrase rule.** A mismatch also counts against its own phrase, wherever the phrase's Kasus comes from, if its observed form is one of its Candidate forms (step 4, with only that word hidden). Such a form is right for another Cell, so the parser probably misread the phrase's Kasus, Numerus or Genus. Every other word of the phrase that the clause rule has not already caught becomes an Abstention, with reason "a word in its phrase did not regenerate, but fits another Cell: X". A mismatch that fits no Cell (*Kölner*, for which the Rules give *Kölneren*) only shows that the Rules lack the word's stem, so *der* in *in der Kölner Bucht* can still be a Blank.
    | Adjektiv | `Adjektivform` | the same 16, each forced stark and then schwach |
    | Substantiv | `Substantivform` | each Kasus × Singular, Plural (8); the noun keeps its Genus |
    | Eigenname | `Eigennamenform` | none in this slice |
@@ -202,7 +204,7 @@ For each sentence that passes the pre-filter:
    - Collect the distinct forms in that fixed order: Kasus outermost, then the Spalte, then stark before schwach.
    - A Cell without a form is recorded with its label, reason and kind: `grammar` for `chosen == {}`, otherwise the Undetermined kind.
 5. **Suitability.** The word can be a Blank if all of the following hold:
-   - it is regenerated (step 1) and not hit by the clause rule (step 2);
+   - it is regenerated (step 1) and not hit by the clause rule or the phrase rule (step 2);
    - the masked Derivation is determined and contains the observed form;
    - the Candidate forms contain the observed form and **at least one other form**.
 
@@ -404,7 +406,7 @@ The prototype on `prototype/architecture` differs from this spec in these points
 - `Source.LEMMA` is now `GIVEN`, and it covers the adjective's degree.
 - Undetermined carries a kind, and "no form" (`chosen == {}`) is distinct from Undetermined.
 - The own-form Premise policy is gone; masking is the only Suitability policy.
-- The rule of at least one other Candidate form, the clause rule, and the record of cells without form with their kinds are new.
+- The rule of at least one other Candidate form, the clause rule, the phrase rule, and the record of cells without form with their kinds are new.
 - The Lexicon now holds the per-lexeme tables (prepositions, Artikelwort types, fixed phrases, invariable adjectives, mixed nouns, the ↑1526 table) as TOML data, and has a `plural` method.
 - `unser`/`euer` are out of scope.
 - The adjective stem rules are extended.
