@@ -182,26 +182,12 @@ def test_adjektivstamm_unveraendert():
     assert d.params == {"lemma": "klein", "lemma_form": "ohne Endung"}
 
 
-def test_a_comparative_is_undetermined():
-    # Komparativ and Superlativ are out of scope: the degree is given, and only the Positiv has a Subrule.
-    doc = subjekt(("Den", "der"), ("größeren", "groß"), ("Hund", "Hund"), "Case=Acc|Gender=Masc|Number=Sing",
-                  degree="Cmp")  # fmt: skip
-
-    stamm, form = derive(doc, Adjektivstamm(ADJ)), derive(doc, Adjektivform(ADJ))
-
-    assert stamm.chosen is None
-    assert (stamm.undetermined.kind, stamm.undetermined.reason) == ("rule", "no Subrule for the Komparativ yet")
-    assert "degree(größeren)" in [p.name for p in stamm.premises]
-    assert form.chosen is None
-    assert form.undetermined.kind == "rule"
-
-
 def test_an_adjective_without_a_degree_is_undetermined():
     doc = subjekt(("Der", "der"), ("kleine", "klein"), ("Hund", "Hund"), SG_MASK, degree=None)
 
     d = derive(doc, Adjektivstamm(ADJ))
 
-    assert (d.undetermined.kind, d.undetermined.reason) == ("evidence", "the parser gives klein no degree")
+    assert (d.undetermined.kind, d.undetermined.reason) == ("evidence", "the parse gives klein no reliable degree")
 
 
 # ↑495
@@ -262,7 +248,7 @@ def test_a_lemma_with_an_ending_loses_it_before_the_ending_of_the_cell():
     d = derive(ERSTE, Adjektivstamm(ADJ))
 
     assert d.chosen == {"erst": "standard"}
-    assert d.subrule.id == "adjektivstamm/unveraendert"  # no topic of its own: a new one would change the format
+    assert d.subrule.id == "adjektivstamm/unveraendert"
     assert d.params == {"lemma": "erste", "lemma_form": "mit Endung"}
     assert derive(ERSTE, Adjektivform(ADJ)).chosen == {"erste": "standard"}
 
@@ -285,6 +271,133 @@ def test_capitals_inside_the_lemma_are_kept(adj, lemma, form):
 
     assert word.derivation.chosen == {form: "standard"}
     assert word.regenerated
+
+
+# --- Komparativ and Superlativ -----------------------------------------------------------------
+
+
+def gesteigert(adj, lemma, degree):
+    """die + the adjective + Zahl, in the Nominativ Singular, where the schwach ending is -e."""
+    return subjekt(("Die", "der"), (adj, lemma), ("Zahl", "Zahl"), SG_FEM, degree=degree)
+
+
+# ↑494, ↑498, ↑499
+@pytest.mark.parametrize("lemma, stems", [
+    ("klein", {"kleiner": "standard"}),
+    ("groß", {"größer": "standard"}),
+    ("jung", {"jünger": "standard"}),
+    ("bunt", {"bunter": "standard"}),  # no Umlaut
+    ("dunkel", {"dunkler": "standard"}),
+    ("teuer", {"teurer": "standard", "teuerer": "standard"}),
+    ("rot", {"röter": "standard", "roter": "marked"}),
+    ("gesund", {"gesünder": "standard", "gesunder": "standard"}),
+])
+def test_adjektivstamm_komparativ(lemma, stems):
+    d = derive(gesteigert("x", lemma, "Cmp"), Adjektivstamm(ADJ))
+
+    assert (d.subrule.id, d.chosen) == ("adjektivstamm/komparativ", stems)
+
+
+# ↑498, ↑500
+@pytest.mark.parametrize("lemma, stems", [
+    ("klein", {"kleinst": "standard"}),
+    ("alt", {"ältest": "standard"}),
+    ("schwarz", {"schwärzest": "standard"}),
+    ("warm", {"wärmst": "standard"}),
+    ("dunkel", {"dunkelst": "standard"}),
+    ("teuer", {"teuerst": "standard"}),
+    # -est after -t, -s, -sch … with a full vowel in the last syllable
+    ("bunt", {"buntest": "standard"}),
+    ("berühmt", {"berühmtest": "standard"}),
+    ("frisch", {"frischest": "standard"}),
+    ("lieblos", {"lieblosest": "standard"}),
+    ("nett", {"nettest": "standard"}),
+    ("kompliziert", {"kompliziertest": "standard"}),
+    ("preiswert", {"preiswertest": "standard"}),
+    # -st with a reduced last syllable, and after -isch
+    ("bedeutend", {"bedeutendst": "standard"}),
+    ("verbreitet", {"verbreitetst": "standard"}),
+    ("erbittert", {"erbittertst": "standard"}),
+    ("fantastisch", {"fantastischst": "standard"}),
+    # both after a full vowel
+    ("neu", {"neuest": "standard", "neust": "marked"}),
+    ("früh", {"frühest": "standard", "frühst": "marked"}),
+    ("rot", {"rötest": "standard", "rotest": "marked"}),
+    ("nass", {"nässest": "standard", "nassest": "standard"}),
+])
+def test_adjektivstamm_superlativ(lemma, stems):
+    d = derive(gesteigert("x", lemma, "Sup"), Adjektivstamm(ADJ))
+
+    assert (d.subrule.id, d.chosen) == ("adjektivstamm/superlativ", stems)
+
+
+# ↑495, ↑501
+@pytest.mark.parametrize("lemma, degree, stem", [
+    ("gut", "Cmp", "besser"), ("gut", "Sup", "best"),
+    ("hoch", "Cmp", "höher"), ("hoch", "Sup", "höchst"),
+    ("nahe", "Cmp", "näher"), ("nah", "Sup", "nächst"),
+    ("groß", "Sup", "größt"), ("viel", "Sup", "meist"),
+])  # fmt: skip
+def test_adjektivstamm_unregelmaessige_steigerung(lemma, degree, stem):
+    d = derive(gesteigert("x", lemma, degree), Adjektivstamm(ADJ))
+
+    assert (d.subrule.id, d.chosen) == ("adjektivstamm/unregelmaessige-steigerung", {stem: "standard"})
+
+
+# ↑496
+def test_a_comparative_takes_the_same_endings():
+    doc = subjekt(("Ein", "ein"), ("größerer", "groß"), ("Hund", "Hund"), SG_MASK, degree="Cmp")
+
+    word = check_blanks(doc, [ADJ], LEXICON)[0]
+
+    assert word.derivation.chosen == {"größerer": "standard"}
+    assert word.blank.suitable
+    assert word.blank.candidates == ["größerer", "größere", "größeres", "größeren", "größerem"]
+    assert "Das ist der Komparativ von „groß“, mit Umlaut: „größer“." in word.to_json()["blank"]["explanation"]
+
+
+def test_a_less_common_stem_gives_a_marked_form():
+    d = derive(gesteigert("neueste", "neu", "Sup"), Adjektivform(ADJ))
+
+    assert d.chosen == {"neueste": "standard", "neuste": "marked"}
+
+
+@pytest.mark.parametrize("adj, lemma, positiv", [("größere", "größ", "groß"), ("älteste", "älte", "alt")])
+def test_a_stem_with_umlaut_as_the_lemma_is_repaired(adj, lemma, positiv):
+    word = analyze(gesteigert(adj, lemma, "Cmp" if adj == "größere" else "Sup"), LEXICON)[ADJ]
+
+    assert word.regenerated
+    assert word.to_json()["lemma"] == positiv
+
+
+def test_a_lemma_in_e_is_not_trusted_as_the_positiv():
+    # spaCy: bekannteste, bekannte. "Superlativ von bekannte" would be wrong, though the form is right.
+    d = derive(gesteigert("bekannteste", "bekannte", "Sup"), Adjektivstamm(ADJ))
+
+    assert d.undetermined.kind == "evidence"
+
+
+@pytest.mark.parametrize("adj, lemma, degree", [
+    ("natürlichste", "natürlichst", "Sup"), ("größere", "größer", "Cmp"), ("meistbesuchte", "meistbesucht", "Sup"),
+])  # fmt: skip
+def test_a_degree_that_the_text_contradicts_is_not_used(adj, lemma, degree):
+    d = derive(gesteigert(adj, lemma, degree), Adjektivstamm(ADJ))
+
+    assert d.undetermined.kind == "evidence"
+
+
+def test_the_line_of_an_irregular_degree():
+    besser, best = (analyze(gesteigert(adj, "gut", degree), LEXICON)[ADJ].to_json()["explanation"]
+                    for adj, degree in (("bessere", "Cmp"), ("beste", "Sup")))  # fmt: skip
+
+    assert "Das ist der Komparativ von „gut“. Er ist unregelmäßig: „besser“." in besser
+    assert "Das ist der Superlativ von „gut“. Er ist unregelmäßig: „best-“." in best
+
+
+def test_a_superlative_whose_lemma_has_an_ending_keeps_its_stem():
+    d = derive(gesteigert("wärmste", "wärmster", "Sup"), Adjektivform(ADJ))
+
+    assert d.chosen == {"wärmste": "standard"}
 
 
 # --- Adjektivform ------------------------------------------------------------------------------

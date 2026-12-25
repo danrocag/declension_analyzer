@@ -22,7 +22,7 @@ MODEL = "de_core_news_sm"
 
 # The version of the article JSON's default shape (spec, "Output"). Bump it in the same commit as
 # any change a consumer could notice: a key's name, presence, type or meaning, or the values of a
-# closed field (role, the Verdicts in correct, topics). Rewording explanations does not count.
+# closed field (role, the Verdicts in correct). Rewording explanations and new topics do not count.
 FORMAT_VERSION = 1
 
 

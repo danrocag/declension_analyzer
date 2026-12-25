@@ -61,6 +61,8 @@ def test_the_closed_facts():
         "invariable_adjective": "↑466–468",
         "fixed_phrase_dativ_e": "↑317",
         "schwankung_after": "↑1526",
+        "steigerung_umlaut": "↑498",
+        "steigerung_unregelmaessig": "↑501",
     }
 
 
@@ -191,5 +193,5 @@ def test_every_entry_of_the_doc_lists_carries_its_duden_citation():
         tables = tomllib.load(f)
 
     entries = [(table, lemma, entry) for table, rows in tables.items() for lemma, entry in rows.items()]
-    assert len(entries) == 13 + 29 + 1 + 33  # Artikelwörter, prepositions, ↑1526, invariable adjectives
+    assert len(entries) == 13 + 29 + 1 + 33 + 28 + 10  # the last two: Umlaut, irregular Steigerung
     assert [(table, lemma) for table, lemma, entry in entries if not entry["duden"].startswith("↑")] == []

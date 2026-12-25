@@ -32,6 +32,14 @@ DEKADEN = frozenset({
     "zwanziger", "dreißiger", "vierziger", "fünfziger", "sechziger", "siebziger", "achtziger", "neunziger",
 })  # fmt: skip
 
+#: The stems that only the Komparativ and Superlativ have (↑498), and their adjectives. spaCy sometimes
+#: gives one as the lemma: größ, älte, einkommensschwäch.
+UMLAUT_STEMS = {
+    "ält": "alt", "ärg": "arg", "ärm": "arm", "härt": "hart", "kält": "kalt", "kränk": "krank", "läng": "lang",
+    "schärf": "scharf", "schwäch": "schwach", "schwärz": "schwarz", "stärk": "stark", "wärm": "warm",
+    "gröb": "grob", "größ": "groß", "höch": "hoch", "dümm": "dumm", "jüng": "jung", "klüg": "klug", "kürz": "kurz",
+}  # fmt: skip
+
 ARTIKELWORT = "Artikelwort"
 ADJEKTIV = "Adjektiv"
 SUBSTANTIV = "Substantiv"
@@ -54,9 +62,14 @@ def _morph(tok, feature, names, query, source):
 
 
 def lemma(tok):
-    """The lemma. An adjective whose spaCy lemma has an ending (see stem) gets its form in -e: erste, andere."""
+    """The lemma. An adjective whose spaCy lemma has an ending (see stem) gets its form in -e: erste, andere.
+
+    One whose spaCy lemma is a stem of the Komparativ or Superlativ gets its Positiv: größ → groß.
+    """
     stamm = _stem_of_inflected_lemma(tok)
-    return _premise("lemma", tok, tok.lemma_ if stamm is None else stamm + "e", Source.GIVEN)
+    if stamm is not None:
+        return _premise("lemma", tok, stamm + "e", Source.GIVEN)
+    return _premise("lemma", tok, _without_umlaut_stem(tok), Source.GIVEN)
 
 
 def stem(adj):
@@ -66,8 +79,15 @@ def stem(adj):
 
 
 def degree(tok):
-    """Positiv, Komparativ or Superlativ: an adjective's degree, which its Candidate forms reveal."""
-    return _morph(tok, "Degree", DEGREE_LABELS, "degree", Source.GIVEN)
+    """Positiv, Komparativ or Superlativ: an adjective's degree, which its Candidate forms reveal.
+
+    None if the text contradicts the parser: natürlichsten, read as the Superlativ of natürlichst, is
+    that lemma + en, so either the lemma or the degree is wrong.
+    """
+    degree_ = _morph(tok, "Degree", DEGREE_LABELS, "degree", Source.GIVEN)
+    if degree_ and degree_.value != "Positiv" and tok.text in {tok.lemma_ + endung for endung in ADJEKTIV_ENDUNGEN}:
+        return None
+    return degree_
 
 
 # --- The word's own form -----------------------------------------------------------------------
@@ -138,6 +158,16 @@ def clause_of(tok):
 
 
 # --- Helpers that are not facts ----------------------------------------------------------------
+
+
+def _without_umlaut_stem(tok) -> str:
+    """spaCy's lemma, or the Positiv if an adjective's lemma ends in one of the UMLAUT_STEMS."""
+    if role(tok) == ADJEKTIV:
+        without_e = tok.lemma_.removesuffix("e")
+        for umlaut, positiv in UMLAUT_STEMS.items():
+            if without_e.endswith(umlaut):
+                return without_e.removesuffix(umlaut) + positiv
+    return tok.lemma_
 
 
 def _stem_of_inflected_lemma(tok) -> str | None:

@@ -31,6 +31,8 @@ CLOSED = {
     "invariable_adjective": "↑466–468",
     "fixed_phrase_dativ_e": "↑317",
     "schwankung_after": "↑1526",
+    "steigerung_umlaut": "↑498",
+    "steigerung_unregelmaessig": "↑501",
 }
 
 
@@ -75,6 +77,14 @@ class Lexicon:
     def schwankung_after(self, art: Token, numerus: str) -> Premise | None:
         """Whether an adjective after art may be strong or weak in that Numerus (↑1526). Closed."""
         return self._ask("schwankung_after", art, numerus)
+
+    def steigerung_umlaut(self, adj: Token) -> Premise | None:
+        """Whether the Komparativ and Superlativ have Umlaut: "immer", "meist" or "beide" (↑498). Closed."""
+        return self._ask("steigerung_umlaut", adj)
+
+    def steigerung_unregelmaessig(self, adj: Token, degree: str) -> Premise | None:
+        """The irregular stem of the adjective in that degree, like best for gut (↑501). Closed."""
+        return self._ask("steigerung_unregelmaessig", adj, degree)
 
     def _ask(self, fact: str, *args) -> Premise | None:
         for source in self.sources:

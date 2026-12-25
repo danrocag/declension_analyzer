@@ -3,7 +3,7 @@
 # and any other argument as text, joined by spaces: "mit", "zu haus", "mancher Plural".
 # Each entry gives its value and its Duden citation (↑).
 # For the closed facts (weak_masculine, mixed_noun, invariable_adjective, fixed_phrase_dativ_e,
-# schwankung_after), list only the words that have the fact: the Lexicon answers False for the rest.
+# schwankung_after, steigerung_umlaut, steigerung_unregelmaessig), list only the words that have the fact: the Lexicon answers False for the rest.
 
 # The pattern an Artikelwort inflects by: "der", "dieser" or "ein".
 # unser and euer are left out: their e-elision is out of scope (↑355, ↑369).
@@ -97,3 +97,49 @@ sechziger             = { value = true, duden = "↑468" }
 siebziger             = { value = true, duden = "↑468" }
 achtziger             = { value = true, duden = "↑468" }
 neunziger             = { value = true, duden = "↑468" }
+
+# Adjectives with Umlaut in the Komparativ and Superlativ: "immer", "meist" (the form without it is less
+# common), or "beide" (both are equally right). hoch and nah are in the next table.
+[steigerung_umlaut]
+alt     = { value = "immer", duden = "↑498" }
+arg     = { value = "immer", duden = "↑498" }
+arm     = { value = "immer", duden = "↑498" }
+hart    = { value = "immer", duden = "↑498" }
+kalt    = { value = "immer", duden = "↑498" }
+krank   = { value = "immer", duden = "↑498" }
+lang    = { value = "immer", duden = "↑498" }
+scharf  = { value = "immer", duden = "↑498" }
+schwach = { value = "immer", duden = "↑498" }
+schwarz = { value = "immer", duden = "↑498" }
+stark   = { value = "immer", duden = "↑498" }
+warm    = { value = "immer", duden = "↑498" }
+grob    = { value = "immer", duden = "↑498" }
+"groß"  = { value = "immer", duden = "↑498" }
+dumm    = { value = "immer", duden = "↑498" }
+jung    = { value = "immer", duden = "↑498" }
+klug    = { value = "immer", duden = "↑498" }
+kurz    = { value = "immer", duden = "↑498" }
+fromm   = { value = "meist", duden = "↑498" }
+rot     = { value = "meist", duden = "↑498" }
+bang    = { value = "beide", duden = "↑498" }
+blass   = { value = "beide", duden = "↑498" }
+glatt   = { value = "beide", duden = "↑498" }
+karg    = { value = "beide", duden = "↑498" }
+nass    = { value = "beide", duden = "↑498" }
+schmal  = { value = "beide", duden = "↑498" }
+krumm   = { value = "beide", duden = "↑498" }
+gesund  = { value = "beide", duden = "↑498" }
+
+# Irregular stems of the Komparativ and Superlativ, without the ending. mehr and weniger take no ending
+# (mehr Leute), so they are no such stems.
+[steigerung_unregelmaessig]
+"gut Komparativ"  = { value = "besser", duden = "↑501" }
+"gut Superlativ"  = { value = "best", duden = "↑501" }
+"hoch Komparativ" = { value = "höher", duden = "↑495, ↑501" }
+"hoch Superlativ" = { value = "höchst", duden = "↑495, ↑501" }
+"nah Komparativ"  = { value = "näher", duden = "↑501" }
+"nah Superlativ"  = { value = "nächst", duden = "↑501" }
+"nahe Komparativ" = { value = "näher", duden = "↑501" }
+"nahe Superlativ" = { value = "nächst", duden = "↑501" }
+"groß Superlativ" = { value = "größt", duden = "↑501" }
+"viel Superlativ" = { value = "meist", duden = "↑501" }
