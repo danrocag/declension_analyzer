@@ -25,7 +25,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 
 - The core: Questions, Rules, Decisions, Premises, the Context.
 - The query module over spaCy.
-- The Lexicon, with two sources: the doc's lists and spaCy's Genus.
+- The Lexicon, with three sources: the doc's lists, the German Wiktionary's Genera where they are installed, and spaCy's Genus.
 - Rules for Kasus, Numerus and Genus of a phrase.
 - Rules for Artikelwörter (*der*; *dieser, jener, jeder, welcher, mancher, solcher*; *ein, kein, mein, dein, sein, ihr*).
 - Rules for attributive adjectives in the positive.
@@ -132,12 +132,18 @@ The Rules give forms in lower case (except a word with its own capital, such as 
 
 `Lexicon(*sources)` is concrete. Rules ask it through typed methods, one per fact (table below). Each method takes the tokens the fact is about, for provenance, and returns a `LEXICON` Premise or `None`.
 
-- **Sources.** A source is the seam to one body of data. It has one method, `answer(fact, *args)`, called with the typed method's own arguments. It returns `(value, provenance)`, or `None` when it is silent. The Lexicon asks its sources in order and the first that answers decides, so a better source (a Wiktionary lexicon, say) can be put in front later without changing any Rule. `default_lexicon()` asks the doc lists (`DocListsSource`) first, then spaCy (`SpacySource`).
+- **Sources.** A source is the seam to one body of data. It has one method, `answer(fact, *args)`, called with the typed method's own arguments. It returns `(value, provenance)`, or `None` when it is silent. The Lexicon asks its sources in order and the first that answers decides, so a better source can be put in front without changing any Rule. `default_lexicon()` asks the doc lists (`DocListsSource`) first, then Wiktionary (`WiktionarySource`) if its table is installed, then spaCy (`SpacySource`).
 - **Premises.** The Lexicon builds every Premise from a source's answer:
   - its name is `fact(args) [provenance]`, each token argument written as its lemma and any other argument as text, joined by spaces: `artikelwort_type(der) [doc lists, ↑384]`, `genus(Kind) [spaCy]`, `fixed_phrase_dativ_e(zu Haus) [doc lists, ↑317]`, `schwankung_after(mancher Plural) [doc lists, ↑1526]`;
   - it rests on the last token among the arguments: the noun for `fixed_phrase_dativ_e(prep, noun)`, the Artikelwort for `schwankung_after(art, numerus)`.
 - **Closed lists.** Five facts are closed lists in the doc. Only when **every** source is silent on a closed fact does the Lexicon answer `False`, recorded as a Premise that names the list: `weak_masculine(Präsident) [not in the doc lists, ↑329–332]`. A source stacked after the doc lists can therefore still answer. When no source knows an open fact, the Lexicon returns `None`.
 - **The doc lists** (`lexicon/data/doc_lists.toml`) hold one table per fact. An entry's key is built from the fact's arguments: each token argument as its lower-cased lemma, any other argument as text, joined by spaces (`"mit"`, `"zu haus"`, `"mancher Plural"`). A missing table or key leaves the source silent, so adding a fact needs only a table, no code. Each entry carries its ↑ citation; the provenance is `doc lists, ↑…`. A closed fact's table lists only the words that have the fact.
+- **Wiktionary** (`lexicon/wiktionary.py`) answers `genus` only. Its data is **not part of the repository or the package**: `declension-analyzer wiktionary` makes a table from the official dump and stores it on the user's machine. Without the table the source is left out, and everything works as before with spaCy's Genus. The tests never read an installed table.
+  - *The table* maps every singular form to its Genera, for ordinary nouns and, separately, for names (places, surnames, first names). The Genus is read from both the entry's heading and its declension table; if they disagree, the form has both. Adjectival nouns (*der/die Abgeordnete*) are left out.
+  - *Looking up an ordinary noun:* the noun as written, else its lemma, else the last part of a compound (*Tafelklavier* → *Klavier*), else a name. The noun as written comes first because spaCy's lemma can be another noun's (*das Schmelzen* → *Schmelze*). The last part of a compound counts only if what comes before it is known too, so *Clavier* is not *Vier*. On Wiktionary's own nouns this gave the right Genus for 99 % of those it answered.
+  - *Looking up a name:* its entries as a noun and as a name together, never by its last part.
+  - A word with several Genera (*der/die See*) leaves the source silent, so spaCy decides.
+  - Its provenance is `Wiktionary`, or `Wiktionary, from Klavier` for a compound.
 - **spaCy** answers `genus` only, from the parser's Gender on the noun. Its provenance is `spaCy`.
 
 | Fact | Closed list | Doc lists | spaCy |
@@ -187,14 +193,14 @@ For each sentence that passes the pre-filter:
 
 1. **Full Derivation.** For each token with a role, derive its form Question (from its Paradigm, below) in one Context with nothing hidden. It is **regenerated** if it is determined and the observed form is among `chosen`. If it is determined and the observed form is not among them, it is a **mismatch**.
 2. **Clause rule.** A mismatch counts against its whole clause. Find the mismatching word's `clause_of`. Every word whose phrase's Kasus was decided by `kasus/funktion` under that same clause becomes an Abstention, with reason "a word in its clause did not regenerate: X". Phrases whose Kasus comes from the preposition table are unaffected.
+
+   **Phrase rule.** A mismatch also counts against its own phrase, wherever the phrase's Kasus comes from, if its observed form is one of its Candidate forms (step 4, with only that word hidden). Such a form is right for another Cell, so the parser probably misread the phrase's Kasus, Numerus or Genus. Every other word of the phrase that the clause rule has not already caught becomes an Abstention, with reason "a word in its phrase did not regenerate, but fits another Cell: X". A mismatch that fits no Cell (*Kölner*, for which the Rules give *Kölneren*) only shows that the Rules lack the word's stem, so *der* in *in der Kölner Bucht* can still be a Blank.
 3. **Masked Derivation.** Derive the word's form Question again, in a Context with the word hidden.
 4. **Candidate forms.** Keep the word hidden, force each Cell of its Paradigm, and collect the forms. Each forced Cell uses a fresh Context. `rules/paradigm.py` holds one Paradigm per kind of declined word:
 
    | Kind | Form Question | Cells |
    |---|---|---|
    | Artikelwort | `Artikelwortform` | each Kasus × Maskulinum, Femininum, Neutrum, Plural (16) |
-
-   **Phrase rule.** A mismatch also counts against its own phrase, wherever the phrase's Kasus comes from, if its observed form is one of its Candidate forms (step 4, with only that word hidden). Such a form is right for another Cell, so the parser probably misread the phrase's Kasus, Numerus or Genus. Every other word of the phrase that the clause rule has not already caught becomes an Abstention, with reason "a word in its phrase did not regenerate, but fits another Cell: X". A mismatch that fits no Cell (*Kölner*, for which the Rules give *Kölneren*) only shows that the Rules lack the word's stem, so *der* in *in der Kölner Bucht* can still be a Blank.
    | Adjektiv | `Adjektivform` | the same 16, each forced stark and then schwach |
    | Substantiv | `Substantivform` | each Kasus × Singular, Plural (8); the noun keeps its Genus |
    | Eigenname | `Eigennamenform` | none in this slice |
@@ -351,6 +357,7 @@ The thresholds are module constants. Rejected sentences are counted, not analyse
 - `declension-analyzer sentence "<Satz>" [--blanks 2,3]` prints the JSON for one sentence. `--blanks` is a developer tool: it takes spaCy token indices, as `--debug` shows them under `"token"`, and replaces the chosen Exercise with exactly those Blanks, judged by `check_blanks`. Without `--debug` it prints that exercise as the sentence array, or `["<the whole sentence>"]` if any of the given words is not solvable. With `--debug` it prints `{"text", "blanks", "suitable", "words"}`, every word in the diagnostic word shape with its `reasons`.
 - `--debug`, on `sentence` and `wikipedia`, prints the diagnostic shape described under *Output*.
 - `declension-analyzer wikipedia "<Titel>"` fetches the article's plain-text extract from the German Wikipedia API. It sends a descriptive User-Agent with no personal data (`declension-analyzer/0.1`), splits the text into sentences, pre-filters them, and prints the article JSON.
+- `declension-analyzer wiktionary [--dump FILE]` reads the current dump of de.wiktionary.org (about 270 MB) while it downloads, or a dump already on disk, and stores the table of Genera. It goes to `$DECLENSION_ANALYZER_WIKTIONARY` if that is set, else to `declension-analyzer/wiktionary.json` in `$XDG_DATA_HOME` (default `~/.local/share`). Set but empty, the variable turns the source off. A failed download leaves an old table untouched. Wiktionary's text is licensed CC BY-SA.
 - `src/declension_analyzer/analyze.py` and `scrape.py` are replaced: they are broken stubs (`analyze_article` is defined twice, imports are missing, `trim`/`validate` don't exist). The script entry in `pyproject.toml` points to the new CLI.
 
 ### Code layout
@@ -361,6 +368,7 @@ src/declension_analyzer/
   cli.py  wikipedia.py  prefilter.py  pipeline.py (the article level)
   derivation.py  parse.py  analysis.py (steps 1–7)  explain.py
   lexicon/   __init__.py (Lexicon, closed facts)  doc_lists.py (DocListsSource)  spacy_source.py (SpacySource)
+             wiktionary.py (WiktionarySource, reading the dump)
              data/doc_lists.toml
   rules/     __init__.py (Questions)  tables.py  phrase.py (Kasus, Numerus, Genus)
              paradigm.py (Cells, cell_of, Paradigms, forcing)  artikelwort.py  adjektiv.py  substantiv.py
@@ -417,6 +425,7 @@ The prototype on `prototype/architecture` differs from this spec in these points
 ## Known limitations (accepted in this slice)
 
 - **The parser saw the word.** Kasus from function labels comes from a parse made with the word visible, so a sentence with object-first word order whose forms all match can pass with a wrong explanation.
+- **Wiktionary's gaps.** Its table has a few errors (*Eckball* as neuter), and a name listed only as a place gets the place's Genus (*des jungen Werthers* as neuter).
 - **Closed lists.** Weak masculines missing from the doc's list (*Präsident*) give wrong lists of forms. The mismatch check catches them outside the Nominativ Singular only.
 - **No plurals.** Without a plural lexicon, plural nouns are never Blanks, and singular noun Candidate forms lack the plural.
 - **Variants not generated.** Shortened adjective endings (*finstern, andern*), Latin/Romance *-er* stems (*makabre*), adjectives with a stressed final *-el* (*fidel, parallel*: the stem rule reads stress from the spelling and drops their *e*), unstressed foreign *-us* Genitives (*des Zirkus*) and the doubling *des Busses* are not generated. Such words become mismatches, which is safe.

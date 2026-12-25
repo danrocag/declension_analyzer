@@ -2,11 +2,13 @@
 import argparse
 import json
 import sys
+from xml.etree.ElementTree import ParseError
 
 import requests
+from urllib3.exceptions import HTTPError
 
 from declension_analyzer import wikipedia
-from declension_analyzer.lexicon import default_lexicon
+from declension_analyzer.lexicon import default_lexicon, wiktionary
 from declension_analyzer.pipeline import (
     analyse_article,
     blanks_debug_json,
@@ -32,6 +34,23 @@ def print_json(result: dict | list) -> None:
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
+def install_wiktionary(dump: str | None) -> int:
+    path = wiktionary.table_path()
+    if path is None:
+        print(f"{wiktionary.ENV} is empty, which turns Wiktionary off; unset it or give it a path", file=sys.stderr)
+        return 1
+    print("reading the Wiktionary dump; this takes a few minutes", file=sys.stderr)
+    try:
+        table = wiktionary.read_dump(dump) if dump else wiktionary.download()
+    # A broken download shows as a network error, or as an incomplete bz2 stream or XML document.
+    except (requests.RequestException, HTTPError, OSError, EOFError, ParseError) as error:
+        print(f"could not read the Wiktionary dump: {error}", file=sys.stderr)
+        return 1
+    wiktionary.save(table, path)
+    print(f"stored the Genus of {len(table.nouns)} noun forms and {len(table.names)} names in {path}", file=sys.stderr)
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="declension-analyzer")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -46,7 +65,15 @@ def main(argv=None):
     article.add_argument("title", metavar="Titel", help="the article's title")
     article.add_argument("--debug", action="store_true", help=DEBUG_HELP)
 
+    table = commands.add_parser("wiktionary", help="install the Genera of the German Wiktionary on this machine",
+                                description="Read the dump of de.wiktionary.org (about 270 MB) and store the Genus of "
+                                            "its nouns on this machine. The analyzer then prefers them to spaCy's. "
+                                            "Wiktionary's text is licensed CC BY-SA.")  # fmt: skip
+    table.add_argument("--dump", metavar="FILE", help="a dump already downloaded (.xml.bz2)")
+
     args = parser.parse_args(argv)
+    if args.command == "wiktionary":
+        return install_wiktionary(args.dump)
     if args.command == "sentence":
         doc = load_model()(args.text)
         if args.blanks is None:

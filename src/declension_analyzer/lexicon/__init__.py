@@ -5,8 +5,8 @@ is about, for provenance, and returns a LEXICON Premise, or None when no source 
 
 A source is the seam to one body of data. It has one method, answer(fact, *args), called with the
 typed method's own arguments, which returns (value, provenance) or None when it is silent. The
-Lexicon asks its sources in order, so a better source (a Wiktionary lexicon, say) can be put in front
-later without changing any Rule, and it builds every Premise itself:
+Lexicon asks its sources in order, so a better source can be put in front without changing any Rule,
+and it builds every Premise itself:
 
   name   fact(args) [provenance]: a token argument as its lemma, any other argument as text,
          joined by spaces, e.g. "fixed_phrase_dativ_e(zu Haus) [doc lists, ↑317]"
@@ -20,6 +20,7 @@ from spacy.tokens import Token
 
 from declension_analyzer import parse
 from declension_analyzer.derivation import Premise, Source
+from declension_analyzer.lexicon import wiktionary
 from declension_analyzer.lexicon.doc_lists import DocListsSource
 from declension_analyzer.lexicon.spacy_source import SpacySource
 
@@ -92,5 +93,6 @@ def _premise(fact: str, args: tuple, value, provenance: str) -> Premise:
 
 
 def default_lexicon() -> Lexicon:
-    """The doc's lists first, then spaCy's Genus."""
-    return Lexicon(DocListsSource(), SpacySource())
+    """The doc's lists first, then Wiktionary where its table is installed, then spaCy's Genus."""
+    sources = (DocListsSource(), wiktionary.installed(), SpacySource())
+    return Lexicon(*(source for source in sources if source is not None))
