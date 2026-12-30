@@ -9,7 +9,7 @@ For every declined word in a German sentence, the analyzer:
 - explains how the form came about;
 - decides whether the word can become a Blank in a fill-in exercise, and if so, which Candidate forms the learner chooses from.
 
-This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser* type, the *ein* type), attributive adjectives in the positive, and nouns. Phrases are taken from real spaCy parses of sentences, including sentences from Wikipedia articles. The slice is done when the acceptance examples at the end of this spec pass.
+This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser* type, the *ein* type), attributive adjectives in all three degrees, and nouns. Phrases are taken from real spaCy parses of sentences, including sentences from Wikipedia articles. The slice is done when the acceptance examples at the end of this spec pass.
 
 ## Read first
 
@@ -25,12 +25,12 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 
 - The core: Questions, Rules, Decisions, Premises, the Context.
 - The query module over spaCy.
-- The Lexicon, with two sources: the doc's lists and spaCy's Genus.
+- The Lexicon, with three sources: the doc's lists, the German Wiktionary's Genera where they are installed, and spaCy's Genus.
 - Rules for Kasus, Numerus and Genus of a phrase.
 - Rules for Artikelwörter (*der*; *dieser, jener, jeder, welcher, mancher, solcher*; *ein, kein, mein, dein, sein, ihr*).
-- Rules for attributive adjectives in the positive.
+- Rules for attributive adjectives in the Positiv, Komparativ and Superlativ.
 - Rules for nouns of Flexionsklassen I, II, IV and V.
-- Regenerate-and-compare, including the clause rule.
+- Regenerate-and-compare, including the clause rule and the phrase rule.
 - Suitability by masking, Candidate forms, several Blanks in one exercise, and choosing each sentence's Exercise.
 - Explanations, in German for the learner, and JSON output.
 - The sentence pre-filter.
@@ -45,7 +45,6 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 - Pronouns (they get no Rule, so they become an Abstention).
 - Article-less proper names (Flexionsklasse III).
 - Mixed nouns (*Name, Herz*; detected and made Undetermined).
-- Komparativ and Superlativ.
 - *unser/euer*.
 - Genitiv *-en* of *jeder/welcher/mancher*.
 - Preposition–article fusion (*zum, im* as Artikelwörter).
@@ -60,7 +59,7 @@ This first slice covers noun phrases made of an Artikelwort (*der*, the *dieser*
 ```
  sentence ──spaCy──► pre-filter ──► for each declined word:
                                        1. full Derivation  (nothing hidden)    → forms, check
-                                       2. clause rule      (mismatches spread)
+                                       2. clause and phrase rules (mismatches spread)
                                        3. masked Derivation (the word hidden)  → Suitability, learner's explanation
                                        4. Candidate forms  (masked, every cell forced)
                                        5.–6. Suitability, correct forms and Distractors
@@ -107,8 +106,9 @@ This is the only module that knows spaCy's labels: TIGER dependency labels and t
 
 | Query | Value | Source |
 |---|---|---|
-| `lemma(tok)` | lemma | `GIVEN` |
-| `degree(tok)` | Positiv / Komparativ / Superlativ | `GIVEN` |
+| `lemma(tok)` | lemma; for an adjective whose spaCy lemma has an ending (*erster*), its form in *-e* (*erste*); for one whose spaCy lemma is a stem with the Umlaut of the Komparativ or Superlativ (*größ, älte*), the Positiv (*groß, alt*) | `GIVEN` |
+| `stem(adj)` | the stem of such an adjective (*erst*), or none if spaCy's lemma has no ending | `GIVEN` |
+| `degree(tok)` | Positiv / Komparativ / Superlativ, or none if the text is only the lemma + an ending although the parser reads a Komparativ or Superlativ | `GIVEN` |
 | `observed_form(tok)` | text | `OBSERVED_FORM` |
 | `kasus(tok)`, `numerus(tok)`, `genus(tok)` | German value names (`Dativ`, `Plural`, `Neutrum`) | `PARSE_MORPH` |
 | `funktion(noun)` | `Subjekt` (sb), `Prädikativ` (pd), `Akkusativobjekt` (oa), `Dativobjekt` (da), `Genitivobjekt` (og), `Genitivattribut` (ag) | `PARSE_RELATION` |
@@ -121,7 +121,9 @@ This is the only module that knows spaCy's labels: TIGER dependency labels and t
 Two helpers don't return Premises:
 
 - `phrase_words(noun)`: the noun first, then its `nk` Artikelwörter and adjectives from left to right.
-- `role(tok)`: one of `Artikelwort` (DET, `nk` under a noun), `Adjektiv` (ADJ, `nk` under a noun), `Substantiv` (NOUN), `Eigenname` (PROPN), `Pronomen` (PRON), or none.
+- `role(tok)`: one of `Artikelwort` (DET, `nk` under a noun), `Adjektiv` (ADJ, `nk` under a noun, with at least one letter: *19.* shows no ending), `Substantiv` (NOUN), `Eigenname` (PROPN), `Pronomen` (PRON), or none.
+
+spaCy gives some adjectives a lemma in *-er* that already has an ending: *erster, anderer, letzter*, which have no form without one, and sometimes *rigider*. The word as written tells: if the lemma without *-er* plus an ending (*-e, -en, -em, -er, -es*) is the word, the *-er* is an ending (*erst-en*), otherwise it belongs to the stem (*sicher-es*, *teur-en*). Lemmas with a capital are kept (*Wiener* and *Kleiner* look the same), and so are the decades (*achtziger*, ↑468).
 
 The Rules give forms in lower case (except a word with its own capital, such as *Kieler*). `as_written(tok, form)` gives a form the capital of the observed word, wherever that comes from: the start of a sentence, a name (*die Vereinigten Staaten*) or the polite *Ihr*. An observed form matches a regenerated form if the two are equal once the regenerated one is as written.
 
@@ -129,12 +131,18 @@ The Rules give forms in lower case (except a word with its own capital, such as 
 
 `Lexicon(*sources)` is concrete. Rules ask it through typed methods, one per fact (table below). Each method takes the tokens the fact is about, for provenance, and returns a `LEXICON` Premise or `None`.
 
-- **Sources.** A source is the seam to one body of data. It has one method, `answer(fact, *args)`, called with the typed method's own arguments. It returns `(value, provenance)`, or `None` when it is silent. The Lexicon asks its sources in order and the first that answers decides, so a better source (a Wiktionary lexicon, say) can be put in front later without changing any Rule. `default_lexicon()` asks the doc lists (`DocListsSource`) first, then spaCy (`SpacySource`).
+- **Sources.** A source is the seam to one body of data. It has one method, `answer(fact, *args)`, called with the typed method's own arguments. It returns `(value, provenance)`, or `None` when it is silent. The Lexicon asks its sources in order and the first that answers decides, so a better source can be put in front without changing any Rule. `default_lexicon()` asks the doc lists (`DocListsSource`) first, then Wiktionary (`WiktionarySource`) if its table is installed, then spaCy (`SpacySource`).
 - **Premises.** The Lexicon builds every Premise from a source's answer:
   - its name is `fact(args) [provenance]`, each token argument written as its lemma and any other argument as text, joined by spaces: `artikelwort_type(der) [doc lists, ↑384]`, `genus(Kind) [spaCy]`, `fixed_phrase_dativ_e(zu Haus) [doc lists, ↑317]`, `schwankung_after(mancher Plural) [doc lists, ↑1526]`;
   - it rests on the last token among the arguments: the noun for `fixed_phrase_dativ_e(prep, noun)`, the Artikelwort for `schwankung_after(art, numerus)`.
-- **Closed lists.** Five facts are closed lists in the doc. Only when **every** source is silent on a closed fact does the Lexicon answer `False`, recorded as a Premise that names the list: `weak_masculine(Präsident) [not in the doc lists, ↑329–332]`. A source stacked after the doc lists can therefore still answer. When no source knows an open fact, the Lexicon returns `None`.
+- **Closed lists.** Seven facts are closed lists in the doc. Only when **every** source is silent on a closed fact does the Lexicon answer `False`, recorded as a Premise that names the list: `weak_masculine(Präsident) [not in the doc lists, ↑329–332]`. A source stacked after the doc lists can therefore still answer. When no source knows an open fact, the Lexicon returns `None`.
 - **The doc lists** (`lexicon/data/doc_lists.toml`) hold one table per fact. An entry's key is built from the fact's arguments: each token argument as its lower-cased lemma, any other argument as text, joined by spaces (`"mit"`, `"zu haus"`, `"mancher Plural"`). A missing table or key leaves the source silent, so adding a fact needs only a table, no code. Each entry carries its ↑ citation; the provenance is `doc lists, ↑…`. A closed fact's table lists only the words that have the fact.
+- **Wiktionary** (`lexicon/wiktionary.py`) answers `genus` only. Its data is **not part of the repository or the package**: `declension-analyzer wiktionary` makes a table from the official dump and stores it on the user's machine. Without the table the source is left out, and everything works as before with spaCy's Genus. The tests never read an installed table.
+  - *The table* maps every singular form to its Genera, for ordinary nouns and, separately, for names (places, surnames, first names). The Genus is read from both the entry's heading and its declension table; if they disagree, the form has both. Adjectival nouns (*der/die Abgeordnete*) are left out.
+  - *Looking up an ordinary noun:* the noun as written, else its lemma, else the last part of a compound (*Tafelklavier* → *Klavier*), else a name. The noun as written comes first because spaCy's lemma can be another noun's (*das Schmelzen* → *Schmelze*). The last part of a compound counts only if what comes before it is known too, so *Clavier* is not *Vier*. On Wiktionary's own nouns this gave the right Genus for 99 % of those it answered.
+  - *Looking up a name:* its entries as a noun and as a name together, never by its last part.
+  - A word with several Genera (*der/die See*) leaves the source silent, so spaCy decides.
+  - Its provenance is `Wiktionary`, or `Wiktionary, from Klavier` for a compound.
 - **spaCy** answers `genus` only, from the parser's Gender on the noun. Its provenance is `spaCy`.
 
 | Fact | Closed list | Doc lists | spaCy |
@@ -146,8 +154,10 @@ The Rules give forms in lower case (except a word with its own capital, such as 
 | `artikelwort_type(art)` | — | `der`, `dieser` type, `ein` type (lists in Scope) | — |
 | `preposition_case(prep)` | — | fixed-case prepositions → Kasus (*mit, aus, bei, nach, seit, von, zu, gegenüber* → Dativ; *durch, für, gegen, ohne, um* → Akkusativ; *wegen, während, trotz, statt, anstatt, innerhalb, außerhalb* → Genitiv); Wechselpräpositionen (*in, an, auf, über, unter, vor, hinter, neben, zwischen*) → `wechsel` | — |
 | `fixed_phrase_dativ_e(prep, noun)` | ↑317 | *zu/nach Hause, bei Tage, zu Felde, im Grunde …* (↑317) | — |
-| `invariable_adjective(adj)` | ↑466–467 | *lila, rosa, orange, prima …*, *-er* place-name derivatives (↑466–467) | — |
+| `invariable_adjective(adj)` | ↑466–468 | *lila, rosa, orange, prima …*, *-er* place-name derivatives, the decades (*achtziger*) (↑466–468) | — |
 | `schwankung_after(art, numerus)` | ↑1526 | the ↑1526 table; in this slice *mancher* in the Plural | — |
+| `steigerung_umlaut(adj)` | ↑498 | `immer` (*alt*), `meist` (*rot*) or `beide` (*nass*) | — |
+| `steigerung_unregelmaessig(adj, degree)` | ↑495, ↑501 | the stem without ending: *gut* → *besser*, *best* | — |
 
 ### Questions and their Rules
 
@@ -161,8 +171,8 @@ Each Rule tries its Subrules from the top, and the first one that applies decide
 | **HatEndung**(art): does it carry an ending in its cell? | 1. `hat-endung/d-und-dieser-typ` ↑355: always. 2. `hat-endung/ein-typ-endungslos` ↑355, ↑448: Nom Sg Mask, Nom/Akk Sg Neutr. 3. `hat-endung/ein-typ` ↑355, ↑448. 4. Undetermined (rule). |
 | **Artikelwortform**(art) | 1. `artikelwortform/der` ↑384: table. 2. `artikelwortform/dieser-typ` ↑355: stem + *dieser* endings. 3. `artikelwortform/ein-ohne-plural` ↑441: *ein* in the Plural → no form. 4. `artikelwortform/ein-typ` ↑355, ↑447: lemma + *ein*-type endings. 5. Undetermined (rule). |
 | **Adjektivflexion**(adj): stark or schwach? | 1. `adjektivflexion/schwankung` ↑1526: both. 2. `adjektivflexion/ohne-artikelwort` ↑1518: stark. 3. `adjektivflexion/artikelwort-mit-endung` ↑1518: schwach. 4. `adjektivflexion/artikelwort-ohne-endung` ↑1521: stark. |
-| **Adjektivstamm**(adj) | 0. No degree in the parse → Undetermined (evidence); degree ≠ Positiv → Undetermined (rule). 1. `adjektivstamm/hoch` ↑495: *hoh-*. 2. `adjektivstamm/el-tilgung` ↑494: *dunkel → dunkl-*. 3. `adjektivstamm/er-nach-diphthong` ↑494: *teur-* and *teuer-*, both standard. 4. `adjektivstamm/stamm-e` ↑487: *müde → müd-*. 5. `adjektivstamm/unveraendert` ↑493. |
-| **Adjektivform**(adj) | 1. `adjektivform/unveraenderlich` ↑466–467: invariable → the lemma. 2. `adjektivform/endung` ↑489, ↑490: each stem × each chosen Adjektivflexion, ending from the strong/weak table. |
+| **Adjektivstamm**(adj) | 0. No degree in the parse → Undetermined (evidence); for a Komparativ or Superlativ, see below. 1. `adjektivstamm/hoch` ↑495: *hoh-*. 2. `adjektivstamm/el-tilgung` ↑494: *dunkel → dunkl-*. 3. `adjektivstamm/er-nach-diphthong` ↑494: *teur-* and *teuer-*, both standard. 4. `adjektivstamm/stamm-e` ↑487: *müde → müd-*. 5. `adjektivstamm/unveraendert` ↑493; also, before 1 and in every degree, the stem of a lemma with an ending (*erste → erst-*). **Komparativ, Superlativ:** 1. `adjektivstamm/unregelmaessige-steigerung` ↑501: *gut → besser, best-*. 2. A lemma in *-e* → Undetermined (evidence): spaCy gives *bekannte* for *bekannteste*, and it looks like *müde*. 3. `adjektivstamm/komparativ` ↑497–499: + *-er*, with Umlaut (↑498) and the changes of ↑494 (*dunkler, teurer*). `adjektivstamm/superlativ` ↑497, ↑498, ↑500: + *-est* after *-d, -t, -s, -ß, -z, -x, -sk, -sch* with a full vowel in the last syllable (*bunteste*, but *bedeutendste, fantastischste*); *-est* standard and *-st* marked after a full vowel (*neueste, neuste*); else + *-st*. These stems take the normal endings (↑496). |
+| **Adjektivform**(adj) | 1. `adjektivform/unveraenderlich` ↑466–468: invariable → the lemma. 2. `adjektivform/endung` ↑489, ↑490: each stem × each chosen Adjektivflexion, ending from the strong/weak table. |
 | **Flexionsklasse**(noun) | 1. `flexionsklasse/K5-plural` ↑299 → V. 2. Mixed noun (↑337–340) → Undetermined (rule). 3. `flexionsklasse/K4-schwach` ↑299, ↑329: Maskulinum and weak in the Lexicon → IV. 4. `flexionsklasse/K1-femininum` ↑299 → I. 5. `flexionsklasse/K2-maskulinum-neutrum` ↑299 → II. |
 | **GenitivEndung**(noun): *-es* or *-s*? | 1. `genitiv-endung/s-laut` ↑302: *-s, -ß, -x, -z* → *-es*. 2. `genitiv-endung/sch-st` ↑303: *-sch, -st* → both. 3. `genitiv-endung/unbetont` ↑306: *-el, -en, -em, -er, -lein, -ling, -ig, -ing* → *-s*. 4. `genitiv-endung/vokal` ↑305 → *-s*. 5. `genitiv-endung/beide` ↑304 → both. |
 | **Substantivform**(noun) | I: `substantivform/I` ↑298: the lemma. II: `substantivform/II-genitiv` ↑300; in the Dativ `substantivform/II-dativ-e-feste-wendung` ↑317, then `substantivform/II-dativ-e-optional` ↑317–319 (a declined word precedes and the noun can take *-es*: lemma standard, lemma + *e* marked), else `substantivform/II-ohne-endung` ↑298. IV: `substantivform/IV` ↑328: *-(e)n* except in the Nominativ Singular. V: `substantivform/V-lexikon` ↑341–342: plural from the Lexicon, plus *-n* in the Dativ unless it ends in *-n* or *-s*; otherwise `substantivform/V-aus-dem-satz`: the observed form (fallback; Undetermined (lexicon) when hidden). |
@@ -184,6 +194,8 @@ For each sentence that passes the pre-filter:
 
 1. **Full Derivation.** For each token with a role, derive its form Question (from its Paradigm, below) in one Context with nothing hidden. It is **regenerated** if it is determined and the observed form is among `chosen`. If it is determined and the observed form is not among them, it is a **mismatch**.
 2. **Clause rule.** A mismatch counts against its whole clause. Find the mismatching word's `clause_of`. Every word whose phrase's Kasus was decided by `kasus/funktion` under that same clause becomes an Abstention, with reason "a word in its clause did not regenerate: X". Phrases whose Kasus comes from the preposition table are unaffected.
+
+   **Phrase rule.** A mismatch also counts against its own phrase, wherever the phrase's Kasus comes from, if its observed form is one of its Candidate forms (step 4, with only that word hidden). Such a form is right for another Cell, so the parser probably misread the phrase's Kasus, Numerus or Genus. Every other word of the phrase that the clause rule has not already caught becomes an Abstention, with reason "a word in its phrase did not regenerate, but fits another Cell: X". A mismatch that fits no Cell (*Kölner*, for which the Rules give *Kölneren*) only shows that the Rules lack the word's stem, so *der* in *in der Kölner Bucht* can still be a Blank.
 3. **Masked Derivation.** Derive the word's form Question again, in a Context with the word hidden.
 4. **Candidate forms.** Keep the word hidden, force each Cell of its Paradigm, and collect the forms. Each forced Cell uses a fresh Context. `rules/paradigm.py` holds one Paradigm per kind of declined word:
 
@@ -199,7 +211,7 @@ For each sentence that passes the pre-filter:
    - Collect the distinct forms in that fixed order: Kasus outermost, then the Spalte, then stark before schwach.
    - A Cell without a form is recorded with its label, reason and kind: `grammar` for `chosen == {}`, otherwise the Undetermined kind.
 5. **Suitability.** The word can be a Blank if all of the following hold:
-   - it is regenerated (step 1) and not hit by the clause rule (step 2);
+   - it is regenerated (step 1) and not hit by the clause rule or the phrase rule (step 2);
    - the masked Derivation is determined and contains the observed form;
    - the Candidate forms contain the observed form and **at least one other form**.
 
@@ -249,7 +261,10 @@ The lines, by Subrule ("—": no line):
 | `adjektivstamm/el-tilgung` | „dunkel“ verliert vor einer Endung das „e“: „dunkl-“. |
 | `adjektivstamm/er-nach-diphthong` | „teuer“ kann vor einer Endung das „e“ verlieren: „teur-“ oder „teuer-“. |
 | `adjektivstamm/stamm-e` | Das „e“ am Ende von „leise“ verschmilzt mit der Endung: „leis-“. |
-| `adjektivstamm/unveraendert` | — |
+| `adjektivstamm/unveraendert` | — For a lemma with an ending: Der Stamm von „erste“ ist „erst-“. |
+| `adjektivstamm/komparativ` | Das ist der Komparativ von „groß“, mit Umlaut: „größer“. (Or without „mit Umlaut“, or „mit oder ohne Umlaut“.) |
+| `adjektivstamm/superlativ` | Das ist der Superlativ von „alt“, mit Umlaut: „ältest-“. |
+| `adjektivstamm/unregelmaessige-steigerung` | Das ist der Komparativ von „gut“. Er ist unregelmäßig: „besser“. |
 | `adjektivform/endung` | Also: „alten“ = „alt“ + „-en“ (schwache Endung, Dativ Singular maskulin). |
 | `adjektivform/unveraenderlich` | „lila“ wird nie dekliniert. Also: „lila“. |
 | `artikelwortform/der` | Also: „dem“ = bestimmter Artikel, Dativ Singular maskulin. |
@@ -294,7 +309,7 @@ The default output is for building exercises: it holds only what an exercise nee
 - A sentence without any Blank is not listed. It is counted in `rejected` under `"no Blank"`, next to the pre-filter's reasons.
 - `sentence "<Satz>"` prints the sentence's array alone; a sentence without a Blank prints `["<the whole sentence>"]`.
 - `format_version` is the Format version of this shape, `FORMAT_VERSION` in `pipeline.py`: an integer that only goes up, independent of the package version. A consumer rejects a version it does not know; output without the key predates versioning. Only the article carries it: `sentence`, `--blanks` and every `--debug` shape do not.
-- Any change a consumer could notice bumps `FORMAT_VERSION` in the same commit: a key's name, presence, type or meaning anywhere in the article (Blank objects and `rejected` included), or the values a closed field can take (`role`, the Verdicts in `correct`, the `topics` identifiers). Rewording `explanation` prose and finding different Blanks do not.
+- Any change a consumer could notice bumps `FORMAT_VERSION` in the same commit: a key's name, presence, type or meaning anywhere in the article (Blank objects and `rejected` included), or the values a closed field can take (`role`, the Verdicts in `correct`). Rewording `explanation` prose, finding different Blanks and adding a `topics` identifier do not: `topics` is an open set, and a consumer must not assume that it knows every identifier. Renaming or removing an identifier does.
 
 **`--debug`** prints the diagnostic shape instead, for every word with a role, suitable or not:
 
@@ -346,6 +361,7 @@ The thresholds are module constants. Rejected sentences are counted, not analyse
 - `declension-analyzer sentence "<Satz>" [--blanks 2,3]` prints the JSON for one sentence. `--blanks` is a developer tool: it takes spaCy token indices, as `--debug` shows them under `"token"`, and replaces the chosen Exercise with exactly those Blanks, judged by `check_blanks`. Without `--debug` it prints that exercise as the sentence array, or `["<the whole sentence>"]` if any of the given words is not solvable. With `--debug` it prints `{"text", "blanks", "suitable", "words"}`, every word in the diagnostic word shape with its `reasons`.
 - `--debug`, on `sentence` and `wikipedia`, prints the diagnostic shape described under *Output*.
 - `declension-analyzer wikipedia "<Titel>"` fetches the article's plain-text extract from the German Wikipedia API. It sends a descriptive User-Agent with no personal data (`declension-analyzer/0.1`), splits the text into sentences, pre-filters them, and prints the article JSON.
+- `declension-analyzer wiktionary [--dump FILE]` reads the current dump of de.wiktionary.org (about 270 MB) while it downloads, or a dump already on disk, and stores the table of Genera. It goes to `$DECLENSION_ANALYZER_WIKTIONARY` if that is set, else to `declension-analyzer/wiktionary.json` in `$XDG_DATA_HOME` (default `~/.local/share`). Set but empty, the variable turns the source off. A failed download leaves an old table untouched. Wiktionary's text is licensed CC BY-SA.
 - `src/declension_analyzer/analyze.py` and `scrape.py` are replaced: they are broken stubs (`analyze_article` is defined twice, imports are missing, `trim`/`validate` don't exist). The script entry in `pyproject.toml` points to the new CLI.
 
 ### Code layout
@@ -356,6 +372,7 @@ src/declension_analyzer/
   cli.py  wikipedia.py  prefilter.py  pipeline.py (the article level)
   derivation.py  parse.py  analysis.py (steps 1–7)  explain.py
   lexicon/   __init__.py (Lexicon, closed facts)  doc_lists.py (DocListsSource)  spacy_source.py (SpacySource)
+             wiktionary.py (WiktionarySource, reading the dump)
              data/doc_lists.toml
   rules/     __init__.py (Questions)  tables.py  phrase.py (Kasus, Numerus, Genus)
              paradigm.py (Cells, cell_of, Paradigms, forcing)  artikelwort.py  adjektiv.py  substantiv.py
@@ -401,7 +418,7 @@ The prototype on `prototype/architecture` differs from this spec in these points
 - `Source.LEMMA` is now `GIVEN`, and it covers the adjective's degree.
 - Undetermined carries a kind, and "no form" (`chosen == {}`) is distinct from Undetermined.
 - The own-form Premise policy is gone; masking is the only Suitability policy.
-- The rule of at least one other Candidate form, the clause rule, and the record of cells without form with their kinds are new.
+- The rule of at least one other Candidate form, the clause rule, the phrase rule, and the record of cells without form with their kinds are new.
 - The Lexicon now holds the per-lexeme tables (prepositions, Artikelwort types, fixed phrases, invariable adjectives, mixed nouns, the ↑1526 table) as TOML data, and has a `plural` method.
 - `unser`/`euer` are out of scope.
 - The adjective stem rules are extended.
@@ -412,8 +429,10 @@ The prototype on `prototype/architecture` differs from this spec in these points
 ## Known limitations (accepted in this slice)
 
 - **The parser saw the word.** Kasus from function labels comes from a parse made with the word visible, so a sentence with object-first word order whose forms all match can pass with a wrong explanation.
+- **Wiktionary's gaps.** Its table has a few errors (*Eckball* as neuter), and a name listed only as a place gets the place's Genus (*des jungen Werthers* as neuter).
 - **Closed lists.** Weak masculines missing from the doc's list (*Präsident*) give wrong lists of forms. The mismatch check catches them outside the Nominativ Singular only.
 - **No plurals.** Without a plural lexicon, plural nouns are never Blanks, and singular noun Candidate forms lack the plural.
+- **Komparativ and Superlativ.** Not generated: *-est* after a consonant cluster (*stumpfeste*, ↑500), *mehr* and *weniger*, and Umlaut in compounds (*einkommensschwächste*). *weitere* is explained as the Komparativ of *weit*.
 - **Variants not generated.** Shortened adjective endings (*finstern, andern*), Latin/Romance *-er* stems (*makabre*), adjectives with a stressed final *-el* (*fidel, parallel*: the stem rule reads stress from the spelling and drops their *e*), unstressed foreign *-us* Genitives (*des Zirkus*) and the doubling *des Busses* are not generated. Such words become mismatches, which is safe.
 - **Noun forms are rarely Blanks.** The Exercise keeps the noun visible on a tie, so a noun is a Blank only where its whole phrase stays solvable with it hidden (about 5 % of phrases on *Mittelalter*).
 - **Missing case endings not modelled.** Dropped Genitiv endings (↑307–316) and other missing case endings (↑1530) are not modelled.

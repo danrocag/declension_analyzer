@@ -1,8 +1,14 @@
+import os
+
 import pytest
 import requests
 from helpers import ToyNoun, swap_form_question
 
 from declension_analyzer import parse
+
+# The tests never read the Wiktionary table this machine may have. Set here, not in a fixture, because
+# test modules build their default_lexicon() when they are imported.
+os.environ["DECLENSION_ANALYZER_WIKTIONARY"] = ""
 
 
 @pytest.fixture(autouse=True)

@@ -5,8 +5,8 @@ The seven steps of the spec's "Analysing a sentence":
 1. the full Derivation: each word with a role is derived in one Context with nothing hidden. It is
    regenerated if its Derivation is determined and its observed form is among the chosen forms, and
    a mismatch if it is determined but its observed form is not among them;
-2. the clause rule: a mismatch counts against every phrase whose Kasus comes from its function in
-   the same clause;
+2. the clause rule and the phrase rule: a mismatch counts against every phrase whose Kasus comes from
+   its function in the same clause, and against its own phrase if it fits another Cell;
 3. the masked Derivation: the word's form Question, derived again with the Blanks hidden;
 4. the Candidate forms: the same Question with the Blanks still hidden and each Cell of the word's
    Paradigm forced;
@@ -114,7 +114,7 @@ class _FullDerivation:
 class WordAnalysis(_FullDerivation):
     """One declined word, judged: steps 1 and 2 for the sentence, steps 3–6 as a Blank."""
 
-    clause_reasons: list[str]  # step 2: mismatches in its clause
+    neighbour_reasons: list[str]  # step 2: mismatches in its clause or its phrase
     blank: Blank  # steps 3–6
 
     def to_json(self, in_exercise: bool | None = None) -> dict:
@@ -150,19 +150,19 @@ class WordAnalysis(_FullDerivation):
 
 def analyze(doc, lexicon: Lexicon) -> list[WordAnalysis]:
     """Every word with a role, each judged as a Blank on its own."""
-    words, clause_reasons = _full_derivations(doc, lexicon)
-    return [analysis for word in words for analysis in _judge([word], clause_reasons, lexicon)]
+    words, neighbour_reasons = _full_derivations(doc, lexicon)
+    return [analysis for word in words for analysis in _judge([word], neighbour_reasons, lexicon)]
 
 
 def check_blanks(doc, token_ids, lexicon: Lexicon) -> list[WordAnalysis]:
     """The given words as the Blanks of one exercise: each must pass with all of them hidden."""
-    words, clause_reasons = _full_derivations(doc, lexicon)
+    words, neighbour_reasons = _full_derivations(doc, lexicon)
     by_token = {word.token.i: word for word in words}
     not_declined = [i for i in token_ids if i not in by_token]
     if not_declined:
         named = ", ".join(f"{i} ({doc[i].text})" if 0 <= i < len(doc) else str(i) for i in not_declined)
         raise ValueError(f"not a declined word: {named}")
-    return _judge([by_token[i] for i in sorted(set(token_ids))], clause_reasons, lexicon)
+    return _judge([by_token[i] for i in sorted(set(token_ids))], neighbour_reasons, lexicon)
 
 
 def exercise(doc, lexicon: Lexicon) -> list[WordAnalysis]:
@@ -172,10 +172,10 @@ def exercise(doc, lexicon: Lexicon) -> list[WordAnalysis]:
     largest solvable subset; on a tie, one without the noun, then the one whose words come first.
     Phrases are searched independently (ADR 0002).
     """
-    words, clause_reasons = _full_derivations(doc, lexicon)
+    words, neighbour_reasons = _full_derivations(doc, lexicon)
 
     def solvable(subset) -> bool:
-        return all(w.blank.suitable for w in _judge(list(subset), clause_reasons, lexicon))
+        return all(w.blank.suitable for w in _judge(list(subset), neighbour_reasons, lexicon))
 
     phrases: dict[object, list[_FullDerivation]] = {}
     for word in words:
@@ -183,7 +183,7 @@ def exercise(doc, lexicon: Lexicon) -> list[WordAnalysis]:
             head = parse.head_noun(word.token)
             phrases.setdefault(head.value.i if head else ("alone", word.token.i), []).append(word)
     chosen = [word for phrase in phrases.values() for word in _largest_solvable(phrase, solvable)]
-    return _judge(sorted(chosen, key=lambda w: w.token.i), clause_reasons, lexicon)
+    return _judge(sorted(chosen, key=lambda w: w.token.i), neighbour_reasons, lexicon)
 
 
 def _largest_solvable(phrase: list[_FullDerivation], solvable) -> tuple[_FullDerivation, ...]:
@@ -212,7 +212,7 @@ def _largest_solvable(phrase: list[_FullDerivation], solvable) -> tuple[_FullDer
 
 
 def _full_derivations(doc, lexicon: Lexicon) -> tuple[list[_FullDerivation], dict[int, list[str]]]:
-    """Steps 1 and 2 for every token with a role: its full Derivation, and the clause rule's reasons by token.
+    """Steps 1 and 2 for every token with a role: its full Derivation, and step 2's reasons by token.
 
     Step 1 runs in one Context, so shared answers (a phrase's Kasus) are reused, and step 2 reads them.
     """
@@ -222,28 +222,49 @@ def _full_derivations(doc, lexicon: Lexicon) -> tuple[list[_FullDerivation], dic
         if role := parse.role(tok):
             q = form_question(tok)
             words.append(_FullDerivation(tok, role, q, ctx.derive(q)))
-    return words, _clause_rule(words, ctx)
+    return words, _neighbour_reasons(words, ctx)
 
 
-def _clause_rule(words: list[_FullDerivation], ctx: Context) -> dict[int, list[str]]:
-    """Step 2: a mismatch counts against its whole clause.
+def _neighbour_reasons(words: list[_FullDerivation], ctx: Context) -> dict[int, list[str]]:
+    """Step 2: what each mismatch counts against, as reasons by token.
 
-    A mismatch suggests the parser misread the clause, so every word whose phrase's Kasus comes from
-    its function in the clause (kasus/funktion) becomes an Abstention. The phrase's Kasus is asked of
-    the step-1 Context, whether or not the word's own Derivation got as far as asking it. Phrases whose
-    Kasus comes from a preposition, and phrases in another clause, are unaffected.
+    The clause rule: a mismatch suggests the parser misread the clause, so every word whose phrase's
+    Kasus comes from its function in the clause (kasus/funktion) becomes an Abstention. The phrase's
+    Kasus is asked of the step-1 Context, whether or not the word's own Derivation got as far as
+    asking it. Phrases whose Kasus comes from a preposition, and phrases in another clause, are
+    unaffected.
+
+    The phrase rule: a mismatch that fits another Cell suggests the parser misread the phrase's Kasus,
+    Numerus or Genus, so every other word of the phrase becomes an Abstention, wherever its Kasus comes
+    from. One that fits no Cell (Kölner: Kölneren) only shows that the Rules lack the word's stem.
     """
     reasons: dict[int, list[str]] = {word.token.i: [] for word in words}
     for mismatch in (w for w in words if w.mismatch):
-        clause = _clause(mismatch.token)
+        clause, phrase = _clause(mismatch.token), _phrase(mismatch.token)
+        misread_phrase = _fits_another_cell(mismatch, ctx.lexicon)
         for word in words:
-            head = parse.head_noun(word.token)
-            if word is mismatch or head is None:
+            noun = _phrase(word.token)
+            if word is mismatch or noun is None:
                 continue
-            noun = head.value.i
             if _clause(ctx.doc[noun]) == clause and ctx.derive(Kasus(noun)).subrule is KASUS_FUNKTION:
                 reasons[word.token.i].append(f"a word in its clause did not regenerate: {mismatch.token.text}")
+            elif noun == phrase and misread_phrase:
+                reasons[word.token.i].append(
+                    f"a word in its phrase did not regenerate, but fits another Cell: {mismatch.token.text}"
+                )
     return reasons
+
+
+def _fits_another_cell(mismatch: _FullDerivation, lexicon: Lexicon) -> bool:
+    """Whether the mismatch's observed form is one of its Candidate forms: right for a Cell, but not for this one."""
+    candidates, _ = _candidate_forms(mismatch, lexicon, frozenset({mismatch.token.i}))
+    return parse.matches(mismatch.token, candidates)
+
+
+def _phrase(tok) -> int | None:
+    """The noun heading tok's phrase, or None for a word in no phrase."""
+    head = parse.head_noun(tok)
+    return head.value.i if head else None
 
 
 def _clause(tok):
@@ -255,7 +276,9 @@ def _clause(tok):
 # --- Steps 3–6: the Blanks of one exercise ------------------------------------------------------
 
 
-def _judge(words: list[_FullDerivation], clause_reasons: dict[int, list[str]], lexicon: Lexicon) -> list[WordAnalysis]:
+def _judge(
+    words: list[_FullDerivation], neighbour_reasons: dict[int, list[str]], lexicon: Lexicon
+) -> list[WordAnalysis]:
     """Steps 3–6 for words that become Blanks together: each is derived with all of them hidden."""
     if not words:
         return []
@@ -269,12 +292,12 @@ def _judge(words: list[_FullDerivation], clause_reasons: dict[int, list[str]], l
         candidates, without_form = _candidate_forms(word, lexicon, hidden)
         reasons = (
             _full_reasons(word)
-            + clause_reasons[tok.i]
+            + neighbour_reasons[tok.i]
             + _masked_reasons(tok, masked, hidden)
             + _candidate_reasons(tok, candidates)
         )
         blank = Blank(tok, hidden, masked, candidates, without_form, reasons)
-        judged.append(WordAnalysis(tok, word.role, word.question, word.derivation, clause_reasons[tok.i], blank))
+        judged.append(WordAnalysis(tok, word.role, word.question, word.derivation, neighbour_reasons[tok.i], blank))
     return judged
 
 

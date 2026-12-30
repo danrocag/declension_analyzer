@@ -5,8 +5,8 @@ is about, for provenance, and returns a LEXICON Premise, or None when no source 
 
 A source is the seam to one body of data. It has one method, answer(fact, *args), called with the
 typed method's own arguments, which returns (value, provenance) or None when it is silent. The
-Lexicon asks its sources in order, so a better source (a Wiktionary lexicon, say) can be put in front
-later without changing any Rule, and it builds every Premise itself:
+Lexicon asks its sources in order, so a better source can be put in front without changing any Rule,
+and it builds every Premise itself:
 
   name   fact(args) [provenance]: a token argument as its lemma, any other argument as text,
          joined by spaces, e.g. "fixed_phrase_dativ_e(zu Haus) [doc lists, ↑317]"
@@ -20,6 +20,7 @@ from spacy.tokens import Token
 
 from declension_analyzer import parse
 from declension_analyzer.derivation import Premise, Source
+from declension_analyzer.lexicon import wiktionary
 from declension_analyzer.lexicon.doc_lists import DocListsSource
 from declension_analyzer.lexicon.spacy_source import SpacySource
 
@@ -27,9 +28,11 @@ from declension_analyzer.lexicon.spacy_source import SpacySource
 CLOSED = {
     "weak_masculine": "↑329–332",
     "mixed_noun": "↑337–340",
-    "invariable_adjective": "↑466–467",
+    "invariable_adjective": "↑466–468",
     "fixed_phrase_dativ_e": "↑317",
     "schwankung_after": "↑1526",
+    "steigerung_umlaut": "↑498",
+    "steigerung_unregelmaessig": "↑501",
 }
 
 
@@ -68,12 +71,20 @@ class Lexicon:
         return self._ask("fixed_phrase_dativ_e", prep, noun)
 
     def invariable_adjective(self, adj: Token) -> Premise | None:
-        """Whether the adjective never inflects, like lila (↑466–467). Closed."""
+        """Whether the adjective never inflects, like lila (↑466–468). Closed."""
         return self._ask("invariable_adjective", adj)
 
     def schwankung_after(self, art: Token, numerus: str) -> Premise | None:
         """Whether an adjective after art may be strong or weak in that Numerus (↑1526). Closed."""
         return self._ask("schwankung_after", art, numerus)
+
+    def steigerung_umlaut(self, adj: Token) -> Premise | None:
+        """Whether the Komparativ and Superlativ have Umlaut: "immer", "meist" or "beide" (↑498). Closed."""
+        return self._ask("steigerung_umlaut", adj)
+
+    def steigerung_unregelmaessig(self, adj: Token, degree: str) -> Premise | None:
+        """The irregular stem of the adjective in that degree, like best for gut (↑501). Closed."""
+        return self._ask("steigerung_unregelmaessig", adj, degree)
 
     def _ask(self, fact: str, *args) -> Premise | None:
         for source in self.sources:
@@ -92,5 +103,6 @@ def _premise(fact: str, args: tuple, value, provenance: str) -> Premise:
 
 
 def default_lexicon() -> Lexicon:
-    """The doc's lists first, then spaCy's Genus."""
-    return Lexicon(DocListsSource(), SpacySource())
+    """The doc's lists first, then Wiktionary where its table is installed, then spaCy's Genus."""
+    sources = (DocListsSource(), wiktionary.installed(), SpacySource())
+    return Lexicon(*(source for source in sources if source is not None))

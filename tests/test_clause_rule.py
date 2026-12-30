@@ -30,7 +30,7 @@ def test_der_in_die_katze_sieht_der_hund_is_a_mismatch():
     der = by_index(KATZE + [(".", "--", "PUNCT", "punct", 2, "")])[3]
 
     assert der.mismatch
-    assert der.clause_reasons == []  # its own reason is the mismatch
+    assert der.neighbour_reasons == []  # its own reason is the mismatch
     assert der.blank.reasons[0] == "mismatch: the Rules give den, not der"
 
 
@@ -39,7 +39,7 @@ def test_the_other_words_of_the_clause_are_abstentions_naming_the_mismatch():
 
     die, katze, hund = words[0], words[1], words[4]
     for word in (die, katze, hund):
-        assert word.clause_reasons == [CLAUSE_REASON]
+        assert word.neighbour_reasons == [CLAUSE_REASON]
         assert CLAUSE_REASON in word.blank.reasons
         assert not word.blank.suitable
     # Die is regenerated and could be a Blank on its own: the clause rule is its only reason.
@@ -57,9 +57,9 @@ def test_a_phrase_whose_kasus_comes_from_a_preposition_is_unaffected():
     ])
 
     dem, ball = words[6], words[7]
-    assert dem.clause_reasons == ball.clause_reasons == []
+    assert dem.neighbour_reasons == ball.neighbour_reasons == []
     assert dem.blank.suitable
-    assert words[0].clause_reasons == [CLAUSE_REASON]
+    assert words[0].neighbour_reasons == [CLAUSE_REASON]
 
 
 def test_a_phrase_in_another_clause_is_unaffected():
@@ -76,9 +76,9 @@ def test_a_phrase_in_another_clause_is_unaffected():
     ])
 
     for i in (7, 8, 10, 11):  # der Mann, die Katze under the second sieht
-        assert words[i].clause_reasons == []
+        assert words[i].neighbour_reasons == []
     assert words[7].blank.suitable and words[10].blank.suitable
-    assert words[0].clause_reasons == [CLAUSE_REASON]
+    assert words[0].neighbour_reasons == [CLAUSE_REASON]
 
 
 def test_a_sentence_without_a_mismatch_is_unchanged():
@@ -93,5 +93,5 @@ def test_a_sentence_without_a_mismatch_is_unchanged():
     ])
 
     assert not any(w.mismatch for w in words.values())
-    assert all(w.clause_reasons == [] for w in words.values())
+    assert all(w.neighbour_reasons == [] for w in words.values())
     assert words[0].blank.suitable and words[3].blank.suitable

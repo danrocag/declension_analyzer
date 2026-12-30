@@ -181,6 +181,10 @@ class Context:
 
     def ask_all(self, q: Question) -> list:
         """All chosen answers to q (several under a Schwankung); attaches q's Decision as a child."""
+        return list(self.ask_verdicts(q))
+
+    def ask_verdicts(self, q: Question) -> dict:
+        """Like ask_all, but each answer with its Verdict."""
         d = self.derive(q)
         parent = self._stack[-1]
         if all(c is not d for c in parent.children):
@@ -188,7 +192,7 @@ class Context:
         if d.undetermined:
             raise _GiveUp(Undetermined(d.undetermined.kind, f"needs {self._label(q)}, which is Undetermined"))
         assert d.chosen is not None  # a determined Decision has chosen values
-        return list(d.chosen)
+        return dict(d.chosen)
 
     def ask(self, q: Question) -> Any:
         """The single answer to q."""
